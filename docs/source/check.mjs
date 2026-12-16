@@ -45,10 +45,18 @@ try {
         ),
       );
       const run = runs.find((r) => r.scenario === scenario && r.mode === mode);
+      if (section === "scope") {
+        const counts = await p.locator("#scope .file-count").textContent();
+        assert.deepEqual(counts.match(/\d+/g).map(Number), [
+          Object.keys(run.assets).length,
+          run.pages.a.files.length,
+          run.pages.b.files.length,
+        ]);
+      }
       for (const [i, id] of ["a", "b"].entries()) {
         const expected = run.pages[id];
         const panel = p.locator("#" + section + " .panel").nth(i);
-        if (section === "scope")
+        if (section !== "split")
           assert.equal(
             await panel.locator(".button-class").textContent(),
             expected.classes[0],
@@ -70,12 +78,16 @@ try {
       await checkPair("split", "global", mode);
     }
     await checkPair("scope", "global", "on");
-    for (const scenario of ["global", "mixed", "local"]) {
+    for (const scenario of ["global", "local"]) {
       await p.click("[data-scope=" + scenario + "]");
       for (const mode of ["off", "on"]) {
         await p.click("[data-mode=" + mode + "]");
         await checkPair("scope", scenario, mode);
       }
+    }
+    for (const mode of ["off", "on"]) {
+      await p.click("[data-mixed=" + mode + "]");
+      await checkPair("mixed", "mixed", mode);
     }
     await p.locator("#scope summary").first().click();
     assert.equal(

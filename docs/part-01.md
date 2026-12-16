@@ -92,13 +92,9 @@ disabled()
 
 要让两页在基础蓝和禁用灰之间插入各自的配色，分包时就得把这两段共享样式分开输出。
 
-## 3. 全局 CSS 和 CSS Modules 有什么区别？
+## 3. CssChunkingPlugin 如何给全局 CSS 分包？
 
-两页都要让禁用灰排在最后。那能不能把特卖绿和报名紫合成一个文件，放在基础蓝和禁用灰之间？
-
-### 全局 CSS，两个页面都用 `.action`
-
-全局样式一旦加载，就能匹配当前文档中所有符合选择器的元素。[项目 01](../examples/01-global) 的两个配色文件都写了 `.action`。假设把它们合在一起。
+回到[项目 01](../examples/01-global)。既然两页的配色都排在基础蓝和禁用灰之间，能不能把特卖绿和报名紫放进同一个文件？
 
 ```css
 /* sale.css */
@@ -108,71 +104,91 @@ disabled()
 .action { background-color: #7c3aed; } /* 报名紫 */
 ```
 
-「立即购买」和「立即报名」都有 `action` 这个类。两页如果都加载这份文件，两个按钮都会变紫。把顺序反过来，两个按钮又都会变绿。
+全局的 `.action` 会匹配当前文档中所有带 `action` 类的元素。如果两页都加载这份文件，「立即购买」和「立即报名」就都会变紫。调换两条规则的顺序，两个按钮又都会变绿。
 
-### CSS Modules，同名的类可以分开
+所以插件既要**保留导入顺序**，让配色排在禁用灰之前，也要**限制全局样式的使用范围**，避免两页互相覆盖。
 
-CSS Modules 默认把类名限定在各自的文件里。[项目 02](../examples/02-local) 只把配色文件改成 `.module.css`。两个文件里仍然写 `.action`，页面使用各自导出的类名。
+### 从 `base` 开始，下一步能合并谁？
 
-```js
-// 特卖页，报名页同理
-import { action } from "./sale.module.css"
-
-const button = `<button class="base ${action}">立即购买</button>`
-```
-
-看[实际产物](../results/css/local/on/382.css)，Rspack 给这两个局部类生成了不同的名字。
-
-| 页面 | 源码选择器 | 产物选择器 | 按钮颜色 |
-| --- | --- | --- | --- |
-| [特卖页](http://127.0.0.1:8088/local/?page=a) | `.action` | `.action_Rp2fn` | 绿 |
-| [报名页](http://127.0.0.1:8088/local/?page=b) | `.action` | `.action_m94jv` | 紫 |
-
-两页现在可以共用一份 CSS，各自只匹配自己的配色。**禁用态仍然依赖顺序。**「已售罄」同时匹配特卖绿和全局的 `.disabled`，禁用灰依然要放在后面。
-
-<!-- scope-demo -->
-
-## 4. CssChunkingPlugin 怎么决定哪些 CSS 可以合并？
-
-**插件沿着导入顺序逐个尝试合并。** 项目 01 和 02 的导入顺序相同，差别在于中间两份配色的作用域。
+插件按导入顺序列出每个原始 chunk 包含的 CSS 文件。
 
 ```text
-A    base → sale   → disabled
-B    base → signup → disabled
+特卖页 A    base → sale   → disabled
+报名页 B    base → signup → disabled
 ```
 
-1. **选起点。** 把每个模块在各序列中的下标相加，优先选总和最小的未分组模块。这里 `base` 在两页都排第一，先选它。
-2. **找候选。** 看起点后面紧跟着谁。A 提供 `sale`，B 提供 `signup`。
-3. **尝试合并。** 检查顺序、作用范围和大小。合并成功，就沿对应序列向后看一位，补充候选。没有可合并的候选时，结束这一组，回到第一步。
+1. **选起点。** 插件把每个模块在各序列中的下标相加，优先选择总和最小的未分组模块。这里 `base` 在两页都排第一，先选它。
+2. **找候选。** 看 `base` 后面紧跟着谁。A 提供 `sale`，B 提供 `signup`。
+3. **尝试合并。** 检查顺序、使用范围和大小。合并成功就沿对应序列向后看一位，补充候选。没有合适的候选就结束这一组，再选起点。
 
-### 项目 01，为什么全局配色拆成 4 份？
+两页共享 `base`。跟它合并的规则也会被两页加载。
 
-合并不能把全局样式带到原本没有导入它的页面。`base` 由 A、B 共享，两份配色却各自只用在一页。
-
-| `base` 后面接谁？ | 判断 | 原因 |
+| `base` 后面接谁？ | 结果 | 原因 |
 | --- | --- | --- |
-| `sale` | 拒绝 | B 也会加载 A 的全局配色 |
-| `signup` | 拒绝 | A 也会加载 B 的全局配色 |
+| `sale` | 拒绝 | B 会额外加载特卖绿 |
+| `signup` | 拒绝 | A 会额外加载报名紫 |
 | `disabled` | 不在候选中 | 两页都在它和 `base` 之间插入了配色 |
 
-于是 `base` 单独输出。两页共享的 `disabled` 同样不能和任一页的全局配色合并。最终生成 **4 份 CSS，每页引用 3 份**。
+所以 `base` 单独输出。同理，两页共享的 `disabled` 也不能和任一页的全局配色合并。最终生成 **4 份 CSS，每页引用 3 份**。
 
 ```text
 A    [base] → [sale]   → [disabled]
 B    [base] → [signup] → [disabled]
 ```
 
-### 项目 02，为什么局部配色能合成 1 份？
+## 4. 有了 CSS Modules，插件还能合并哪些文件？
 
-插件允许另一页额外加载局部样式。现在 `base` 可以接上 `sale`，候选里就有了 A 的 `disabled` 和 B 的 `signup`。最终两页共用一份 CSS。
+上一步拒绝了 `base + sale`，因为特卖绿会影响报名页。如果报名页加载了这条规则，却没有按钮能匹配它呢？
 
-```text
-A、B 共用    [base → sale → signup → disabled]
+### 两个文件都写 `.action`，生成不同的类名
+
+[项目 02](../examples/02-local) 保留全局的 `base.css` 和 `disabled.css`，只把中间的配色改成 CSS Modules。以[特卖页](../examples/02-local/a.js)为例。
+
+```js
+import "./base.css"
+import { action } from "./sale.module.css"
+import "./disabled.css"
+
+const button = `<button class="base ${action}">立即购买</button>`
 ```
 
-代价是额外下载。项目 02 开启插件后，A 从 2 份 CSS 减到 1 份，体积从 201 B 增至 247 B。多出的 46 B 就是 B 的配色。
+CSS Modules 默认将类名限定在各自的文件里。下面是这两条规则在[构建产物](../results/css/local/on/382.css)中的样子。
 
-这里还有一个前提。Rspack 2.3.7 的插件按文件名把 `.module.css` 归为局部样式。如果在里面用 `:global(.action)` 写全局规则，它仍可能影响另一页。
+```css
+/* sale.module.css */
+.action_Rp2fn { background-color: #047857; } /* 只匹配 A 的按钮 */
+
+/* signup.module.css */
+.action_m94jv { background-color: #7c3aed; } /* 只匹配 B 的按钮 */
+```
+
+### 重新尝试 `base + sale`
+
+**插件允许局部样式随共享文件一起加载。** 合并 `base + sale` 后，只有 B 多加载了一条局部规则 `.action_Rp2fn`。B 的按钮用的是 `action_m94jv`，颜色不受影响。
+
+沿 A 往后看，`disabled` 进入候选。B 的 `signup` 也可以按同样的理由合并。最终两页共用一份 CSS。
+
+```text
+两页都加载    [base → sale → signup → disabled]
+
+A 匹配的规则   base → sale          → disabled
+B 匹配的规则   base        → signup → disabled
+```
+
+局部类名隔开了两页的配色，但每页的禁用按钮仍然同时匹配配色和 `.disabled`。禁用灰依然要排在最后。
+
+<!-- scope-demo -->
+
+### 少发请求，多下载多少 CSS？
+
+| 页面配色（均开启插件） | 全站 CSS 文件数 | 特卖页请求数 | 特卖页 CSS 大小 |
+| --- | ---: | ---: | ---: |
+| [全局配色](http://127.0.0.1:8088/global/?page=a) | 4 | 3 | 195 B |
+| [局部配色](http://127.0.0.1:8088/local/?page=a) | 1 | 1 | 247 B |
+
+特卖页少发了 2 个请求，多下载了 52 B。其中 46 B 是报名页的配色，6 B 来自特卖页变长的类名。
+
+Rspack 2.3.7 的插件按文件名把 `.module.css` 归为局部样式。如果在里面用 `:global(.action)` 写全局规则，它仍可能影响另一页。
 
 ## 5. 哪些问题还会发生，为什么？
 
@@ -192,6 +208,8 @@ A、B 共用    [base → sale → signup → disabled]
 | [严格模式](http://127.0.0.1:8088/mixed/?page=b) | [基础 · 局部特卖] → [报名] → [禁用] | 灰 ✓ |
 
 项目 03 设置了 `strict: true`。去掉这个选项即可复现默认模式的结果。
+
+<!-- mixed-demo -->
 
 ### 相反的顺序无法写进同一份共享文件
 

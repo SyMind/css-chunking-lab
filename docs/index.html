@@ -486,7 +486,7 @@ h4 {
 }
 </style></head>
 <body id="top"><header><a href="#top"><b>Rspack</b>　/　CssChunkingPlugin 设计</a><a href="http://127.0.0.1:8080/global/?page=a" target="_blank" rel="noopener"><b>打开 rspack dev ↗</b></a></header>
-<main><aside><nav aria-label="目录"><p>本文目录</p><a href="#s1"><span>01</span>禁用按钮为什么变绿</a><a href="#s2"><span>02</span>JS 和 CSS 的顺序</a><a href="#s3"><span>03</span>全局 CSS 与 CSS Modules</a><a href="#s4"><span>04</span>哪些 CSS 可以合并</a><a href="#s5"><span>05</span>分包能解决到哪一步</a><a href="#code"><span>↳</span>实验与源码</a></nav></aside>
+<main><aside><nav aria-label="目录"><p>本文目录</p><a href="#s1"><span>01</span>禁用按钮为什么变绿</a><a href="#s2"><span>02</span>JS 和 CSS 的顺序</a><a href="#s3"><span>03</span>全局 CSS 如何分包</a><a href="#s4"><span>04</span>CSS Modules 如何减少请求</a><a href="#s5"><span>05</span>分包能解决到哪一步</a><a href="#code"><span>↳</span>实验与源码</a></nav></aside>
 <article><div class="intro">CSS CHUNKING　 /　 01</div><h1>为什么 CSS 需要单独的分包算法？</h1>
 <h2 id="s1"><small>01</small>从一个变绿的禁用按钮看分包产物</h2>
 <p>安装依赖后，在仓库根目录开两个终端，各运行一条命令。</p>
@@ -596,101 +596,44 @@ disabled()
 
 
 <p>要让两页在基础蓝和禁用灰之间插入各自的配色，分包时就得把这两段共享样式分开输出。</p>
-<h2 id="s3"><small>03</small>全局 CSS 和 CSS Modules 有什么区别？</h2>
-<p>两页都要让禁用灰排在最后。那能不能把特卖绿和报名紫合成一个文件，放在基础蓝和禁用灰之间？</p>
-<h3>全局 CSS，两个页面都用 <code>.action</code></h3>
-<p>全局样式一旦加载，就能匹配当前文档中所有符合选择器的元素。<a href="../examples/01-global">项目 01</a> 的两个配色文件都写了 <code>.action</code>。假设把它们合在一起。</p>
+<h2 id="s3"><small>03</small>CssChunkingPlugin 如何给全局 CSS 分包？</h2>
+<p>回到<a href="../examples/01-global">项目 01</a>。既然两页的配色都排在基础蓝和禁用灰之间，能不能把特卖绿和报名紫放进同一个文件？</p>
 <pre><code class="language-css">/* sale.css */
 .action { background-color: #047857; } /* 特卖绿 */
 
 /* signup.css */
 .action { background-color: #7c3aed; } /* 报名紫 */
 </code></pre>
-<p>「立即购买」和「立即报名」都有 <code>action</code> 这个类。两页如果都加载这份文件，两个按钮都会变紫。把顺序反过来，两个按钮又都会变绿。</p>
-<h3>CSS Modules，同名的类可以分开</h3>
-<p>CSS Modules 默认把类名限定在各自的文件里。<a href="../examples/02-local">项目 02</a> 只把配色文件改成 <code>.module.css</code>。两个文件里仍然写 <code>.action</code>，页面使用各自导出的类名。</p>
-<pre><code class="language-js">// 特卖页，报名页同理
-import { action } from &quot;./sale.module.css&quot;
-
-const button = `&lt;button class=&quot;base ${action}&quot;&gt;立即购买&lt;/button&gt;`
-</code></pre>
-<p>看<a href="../results/css/local/on/382.css">实际产物</a>，Rspack 给这两个局部类生成了不同的名字。</p>
-<div class="table"><table>
-<thead>
-<tr>
-<th>页面</th>
-<th>源码选择器</th>
-<th>产物选择器</th>
-<th>按钮颜色</th>
-</tr>
-</thead>
-<tbody><tr>
-<td><a href="http://127.0.0.1:8088/local/?page=a">特卖页</a></td>
-<td><code>.action</code></td>
-<td><code>.action_Rp2fn</code></td>
-<td>绿</td>
-</tr>
-<tr>
-<td><a href="http://127.0.0.1:8088/local/?page=b">报名页</a></td>
-<td><code>.action</code></td>
-<td><code>.action_m94jv</code></td>
-<td>紫</td>
-</tr>
-</tbody></table></div>
-<p>两页现在可以共用一份 CSS，各自只匹配自己的配色。<strong>禁用态仍然依赖顺序。</strong>「已售罄」同时匹配特卖绿和全局的 <code>.disabled</code>，禁用灰依然要放在后面。</p>
-<section class="lab" id="scope" aria-label="比较全局和局部配色">
-  <div class="kicker">实验 03　/　同样写 .action，按钮用的类名一样吗？</div>
-  <p>
-    从「全局 CSS」切到「CSS Modules」，对照两页的按钮类名，再看加载了几份 CSS。
-  </p>
-  <div class="controls" role="group" aria-label="配色作用域">
-    <button data-scope="global">全局 CSS</button>
-    <button data-scope="local">CSS Modules</button>
-    <button data-scope="mixed">A 局部 · B 全局</button>
-  </div>
-  <div class="controls" role="group" aria-label="插件配置">
-    <button data-mode="off">CSS_CHUNKING=0</button>
-    <button data-mode="on">CSS_CHUNKING=1</button>
-  </div>
-  <div aria-live="polite">
-    <div class="twins"></div>
-    <p class="detail"></p>
-  </div>
-  <small
-    >两页始终独立加载。展开每栏的 CSS 可以检查实际选择器及文件内顺序。</small
-  >
-</section>
-
-
-<h2 id="s4"><small>04</small>CssChunkingPlugin 怎么决定哪些 CSS 可以合并？</h2>
-<p><strong>插件沿着导入顺序逐个尝试合并。</strong> 项目 01 和 02 的导入顺序相同，差别在于中间两份配色的作用域。</p>
-<pre><code class="language-text">A    base → sale   → disabled
-B    base → signup → disabled
+<p>全局的 <code>.action</code> 会匹配当前文档中所有带 <code>action</code> 类的元素。如果两页都加载这份文件，「立即购买」和「立即报名」就都会变紫。调换两条规则的顺序，两个按钮又都会变绿。</p>
+<p>所以插件既要<strong>保留导入顺序</strong>，让配色排在禁用灰之前，也要<strong>限制全局样式的使用范围</strong>，避免两页互相覆盖。</p>
+<h3>从 <code>base</code> 开始，下一步能合并谁？</h3>
+<p>插件按导入顺序列出每个原始 chunk 包含的 CSS 文件。</p>
+<pre><code class="language-text">特卖页 A    base → sale   → disabled
+报名页 B    base → signup → disabled
 </code></pre>
 <ol>
-<li><strong>选起点。</strong> 把每个模块在各序列中的下标相加，优先选总和最小的未分组模块。这里 <code>base</code> 在两页都排第一，先选它。</li>
-<li><strong>找候选。</strong> 看起点后面紧跟着谁。A 提供 <code>sale</code>，B 提供 <code>signup</code>。</li>
-<li><strong>尝试合并。</strong> 检查顺序、作用范围和大小。合并成功，就沿对应序列向后看一位，补充候选。没有可合并的候选时，结束这一组，回到第一步。</li>
+<li><strong>选起点。</strong> 插件把每个模块在各序列中的下标相加，优先选择总和最小的未分组模块。这里 <code>base</code> 在两页都排第一，先选它。</li>
+<li><strong>找候选。</strong> 看 <code>base</code> 后面紧跟着谁。A 提供 <code>sale</code>，B 提供 <code>signup</code>。</li>
+<li><strong>尝试合并。</strong> 检查顺序、使用范围和大小。合并成功就沿对应序列向后看一位，补充候选。没有合适的候选就结束这一组，再选起点。</li>
 </ol>
-<h3>项目 01，为什么全局配色拆成 4 份？</h3>
-<p>合并不能把全局样式带到原本没有导入它的页面。<code>base</code> 由 A、B 共享，两份配色却各自只用在一页。</p>
+<p>两页共享 <code>base</code>。跟它合并的规则也会被两页加载。</p>
 <div class="table"><table>
 <thead>
 <tr>
 <th><code>base</code> 后面接谁？</th>
-<th>判断</th>
+<th>结果</th>
 <th>原因</th>
 </tr>
 </thead>
 <tbody><tr>
 <td><code>sale</code></td>
 <td>拒绝</td>
-<td>B 也会加载 A 的全局配色</td>
+<td>B 会额外加载特卖绿</td>
 </tr>
 <tr>
 <td><code>signup</code></td>
 <td>拒绝</td>
-<td>A 也会加载 B 的全局配色</td>
+<td>A 会额外加载报名紫</td>
 </tr>
 <tr>
 <td><code>disabled</code></td>
@@ -698,16 +641,83 @@ B    base → signup → disabled
 <td>两页都在它和 <code>base</code> 之间插入了配色</td>
 </tr>
 </tbody></table></div>
-<p>于是 <code>base</code> 单独输出。两页共享的 <code>disabled</code> 同样不能和任一页的全局配色合并。最终生成 <strong>4 份 CSS，每页引用 3 份</strong>。</p>
+<p>所以 <code>base</code> 单独输出。同理，两页共享的 <code>disabled</code> 也不能和任一页的全局配色合并。最终生成 <strong>4 份 CSS，每页引用 3 份</strong>。</p>
 <pre><code class="language-text">A    [base] → [sale]   → [disabled]
 B    [base] → [signup] → [disabled]
 </code></pre>
-<h3>项目 02，为什么局部配色能合成 1 份？</h3>
-<p>插件允许另一页额外加载局部样式。现在 <code>base</code> 可以接上 <code>sale</code>，候选里就有了 A 的 <code>disabled</code> 和 B 的 <code>signup</code>。最终两页共用一份 CSS。</p>
-<pre><code class="language-text">A、B 共用    [base → sale → signup → disabled]
+<h2 id="s4"><small>04</small>有了 CSS Modules，插件还能合并哪些文件？</h2>
+<p>上一步拒绝了 <code>base + sale</code>，因为特卖绿会影响报名页。如果报名页加载了这条规则，却没有按钮能匹配它呢？</p>
+<h3>两个文件都写 <code>.action</code>，生成不同的类名</h3>
+<p><a href="../examples/02-local">项目 02</a> 保留全局的 <code>base.css</code> 和 <code>disabled.css</code>，只把中间的配色改成 CSS Modules。以<a href="../examples/02-local/a.js">特卖页</a>为例。</p>
+<pre><code class="language-js">import &quot;./base.css&quot;
+import { action } from &quot;./sale.module.css&quot;
+import &quot;./disabled.css&quot;
+
+const button = `&lt;button class=&quot;base ${action}&quot;&gt;立即购买&lt;/button&gt;`
 </code></pre>
-<p>代价是额外下载。项目 02 开启插件后，A 从 2 份 CSS 减到 1 份，体积从 201 B 增至 247 B。多出的 46 B 就是 B 的配色。</p>
-<p>这里还有一个前提。Rspack 2.3.7 的插件按文件名把 <code>.module.css</code> 归为局部样式。如果在里面用 <code>:global(.action)</code> 写全局规则，它仍可能影响另一页。</p>
+<p>CSS Modules 默认将类名限定在各自的文件里。下面是这两条规则在<a href="../results/css/local/on/382.css">构建产物</a>中的样子。</p>
+<pre><code class="language-css">/* sale.module.css */
+.action_Rp2fn { background-color: #047857; } /* 只匹配 A 的按钮 */
+
+/* signup.module.css */
+.action_m94jv { background-color: #7c3aed; } /* 只匹配 B 的按钮 */
+</code></pre>
+<h3>重新尝试 <code>base + sale</code></h3>
+<p><strong>插件允许局部样式随共享文件一起加载。</strong> 合并 <code>base + sale</code> 后，只有 B 多加载了一条局部规则 <code>.action_Rp2fn</code>。B 的按钮用的是 <code>action_m94jv</code>，颜色不受影响。</p>
+<p>沿 A 往后看，<code>disabled</code> 进入候选。B 的 <code>signup</code> 也可以按同样的理由合并。最终两页共用一份 CSS。</p>
+<pre><code class="language-text">两页都加载    [base → sale → signup → disabled]
+
+A 匹配的规则   base → sale          → disabled
+B 匹配的规则   base        → signup → disabled
+</code></pre>
+<p>局部类名隔开了两页的配色，但每页的禁用按钮仍然同时匹配配色和 <code>.disabled</code>。禁用灰依然要排在最后。</p>
+<section class="lab" id="scope" aria-label="比较全局和局部配色">
+  <div class="kicker">实验 03　/　从 4 份 CSS 到 1 份</div>
+  <p>
+    保持插件开启，从「全局 CSS」切到「CSS Modules」。看 A 和 B
+    各自加载了哪些文件。
+  </p>
+  <div class="controls" role="group" aria-label="配色作用域">
+    <button data-scope="global">全局 CSS</button>
+    <button data-scope="local">CSS Modules</button>
+  </div>
+  <div class="controls" role="group" aria-label="插件配置">
+    <button data-mode="off">CSS_CHUNKING=0</button>
+    <button data-mode="on">CSS_CHUNKING=1</button>
+  </div>
+  <div aria-live="polite">
+    <p class="file-count"></p>
+    <div class="twins"></div>
+    <p class="detail"></p>
+  </div>
+</section>
+
+
+<h3>少发请求，多下载多少 CSS？</h3>
+<div class="table"><table>
+<thead>
+<tr>
+<th>页面配色（均开启插件）</th>
+<th align="right">全站 CSS 文件数</th>
+<th align="right">特卖页请求数</th>
+<th align="right">特卖页 CSS 大小</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><a href="http://127.0.0.1:8088/global/?page=a">全局配色</a></td>
+<td align="right">4</td>
+<td align="right">3</td>
+<td align="right">195 B</td>
+</tr>
+<tr>
+<td><a href="http://127.0.0.1:8088/local/?page=a">局部配色</a></td>
+<td align="right">1</td>
+<td align="right">1</td>
+<td align="right">247 B</td>
+</tr>
+</tbody></table></div>
+<p>特卖页少发了 2 个请求，多下载了 52 B。其中 46 B 是报名页的配色，6 B 来自特卖页变长的类名。</p>
+<p>Rspack 2.3.7 的插件按文件名把 <code>.module.css</code> 归为局部样式。如果在里面用 <code>:global(.action)</code> 写全局规则，它仍可能影响另一页。</p>
 <h2 id="s5"><small>05</small>哪些问题还会发生，为什么？</h2>
 <h3>混合样式需要更严格的顺序检查</h3>
 <p>项目 03 在项目 01 的基础上，只把 A 改为局部配色，B 继续使用全局 <code>.action</code>。现在 <code>base</code> 可以接上 A 的 <code>sale</code>，于是 <code>disabled</code> 也进入了候选。它能接着合并吗？</p>
@@ -741,6 +751,20 @@ B    [base] → [signup] → [disabled]
 </tr>
 </tbody></table></div>
 <p>项目 03 设置了 <code>strict: true</code>。去掉这个选项即可复现默认模式的结果。</p>
+<section class="lab" id="mixed" aria-label="混合配色下的顺序检查">
+  <div class="kicker">实验 04　/　A 用局部配色，B 用全局配色</div>
+  <p>开启严格模式，看看 B 的禁用灰排在报名紫之前还是之后。</p>
+  <div class="controls" role="group" aria-label="项目 03 的插件配置">
+    <button data-mixed="off">关闭插件</button>
+    <button data-mixed="on">开启插件（strict）</button>
+  </div>
+  <div aria-live="polite">
+    <div class="twins"></div>
+    <p class="detail"></p>
+  </div>
+</section>
+
+
 <h3>相反的顺序无法写进同一份共享文件</h3>
 <p>项目 04 去掉基础和禁用态，让同一个按钮同时使用特卖和报名两个局部类。<a href="../examples/04-reversed/a.js">A</a> 和 <a href="../examples/04-reversed/b.js">B</a> 只调换了导入顺序。</p>
 <pre><code class="language-text">A    sale.module.css   → signup.module.css    绿 → 紫
@@ -844,10 +868,13 @@ function renderPanel(run, id, showClasses) {
 function draw(id, scenario, mode, tip) {
   const section = document.getElementById(id);
   const run = observed.find((r) => r.scenario === scenario && r.mode === mode);
+  const count = section.querySelector(".file-count");
+  if (count)
+    count.textContent = `共生成 ${Object.keys(run.assets).length} 份 CSS · A 加载 ${run.pages.a.files.length} 份 · B 加载 ${run.pages.b.files.length} 份`;
   const twins = section.querySelector(".twins");
   twins.replaceChildren();
   for (const page of ["a", "b"]) {
-    const panel = renderPanel(run, page, id === "scope");
+    const panel = renderPanel(run, page, id !== "split");
     twins.append(panel);
     const buttons = Array.from(panel.querySelectorAll(".preview"), (host) =>
       host.shadowRoot.querySelector("button"),
@@ -901,9 +928,6 @@ function update() {
       tip = "两页都使用 action，插件把两份配色分开，每页只加载自己的配色。";
     if (scenario === "local")
       tip = "两页共用一份 CSS。局部类名不同，额外加载的另一种配色不会匹配。";
-    if (scenario === "mixed")
-      tip =
-        "项目 03 开启 strict。B 仍然加载了特卖绿，但禁用灰独立成文件，排在报名紫之后。";
   }
   draw("scope", scenario, mode, tip);
 }
@@ -915,6 +939,16 @@ options("mode", mode, (value) => {
   mode = value;
   update();
 });
+options("mixed", "off", (mode) =>
+  draw(
+    "mixed",
+    "mixed",
+    mode,
+    mode === "off"
+      ? tips.off
+      : "B 也加载了特卖绿，但只有报名紫和禁用灰会覆盖基础蓝。禁用灰排在最后。",
+  ),
+);
 function setupRuntime() {
   const log = [];
   const common = {

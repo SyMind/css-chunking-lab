@@ -78,10 +78,13 @@ function renderPanel(run, id, showClasses) {
 function draw(id, scenario, mode, tip) {
   const section = document.getElementById(id);
   const run = observed.find((r) => r.scenario === scenario && r.mode === mode);
+  const count = section.querySelector(".file-count");
+  if (count)
+    count.textContent = `共生成 ${Object.keys(run.assets).length} 份 CSS · A 加载 ${run.pages.a.files.length} 份 · B 加载 ${run.pages.b.files.length} 份`;
   const twins = section.querySelector(".twins");
   twins.replaceChildren();
   for (const page of ["a", "b"]) {
-    const panel = renderPanel(run, page, id === "scope");
+    const panel = renderPanel(run, page, id !== "split");
     twins.append(panel);
     const buttons = Array.from(panel.querySelectorAll(".preview"), (host) =>
       host.shadowRoot.querySelector("button"),
@@ -135,9 +138,6 @@ function update() {
       tip = "两页都使用 action，插件把两份配色分开，每页只加载自己的配色。";
     if (scenario === "local")
       tip = "两页共用一份 CSS。局部类名不同，额外加载的另一种配色不会匹配。";
-    if (scenario === "mixed")
-      tip =
-        "项目 03 开启 strict。B 仍然加载了特卖绿，但禁用灰独立成文件，排在报名紫之后。";
   }
   draw("scope", scenario, mode, tip);
 }
@@ -149,6 +149,16 @@ options("mode", mode, (value) => {
   mode = value;
   update();
 });
+options("mixed", "off", (mode) =>
+  draw(
+    "mixed",
+    "mixed",
+    mode,
+    mode === "off"
+      ? tips.off
+      : "B 也加载了特卖绿，但只有报名紫和禁用灰会覆盖基础蓝。禁用灰排在最后。",
+  ),
+);
 function setupRuntime() {
   const log = [];
   const common = {
