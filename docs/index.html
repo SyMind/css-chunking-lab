@@ -667,7 +667,7 @@ load(&quot;disabled&quot;)  // 执行，打印 disabled
 CSS  共享文件内部已经排好 base → disabled
      另一个 &lt;link&gt; 只能放在整份文件之前或之后
 </code></pre>
-<p>浏览器会对所有匹配的声明做层叠。它没有按打包器模块 ID 跳过第二份规则的机制。假如把两份含有基础蓝的文件放进同一个文档，展开后得到「基础蓝 → 特卖绿 → 基础蓝」，最后那份蓝色仍然可以覆盖绿色。即使文件来自浏览器缓存，规则在文档中的位置依然重要。</p>
+<p>浏览器会对所有匹配的声明做层叠。即使 JS 运行时已经缓存了模块导出的类名，浏览器也不会按打包器的模块 ID 跳过另一份样式表中的相同规则。</p>
 <p>到这里，分包器要回答的问题就更具体了。哪些样式可以一起加载？哪些规则必须分开，才能让其他规则插进来？</p>
 <h2 id="s3"><small>03</small>CssChunkingPlugin 怎样从 import 推导分组？</h2>
 <p>直接把 <a href="../examples/01-global/a.js">a.js</a> 和 <a href="../examples/01-global/b.js">b.js</a> 的前三行放在一起。A、B 只替换了中间的配色。</p>
@@ -720,7 +720,49 @@ import { disabled } from &quot;./disabled.module.css&quot;
 <p>只看「被几条路由使用」，第一行和最后一行完全相同。SplitChunks 可以识别出它们都被 A、B 共享。再看位置，两者之间还有一段每页不同的代码。把它们抽进同一个公共包，就把这个位置封住了。</p>
 <p>在这样的简单项目里，手工为基础和禁用态分别配置缓存组也可以得到正确结果。组件被更多路由复用后，要从每条路由的顺序中找出这些限制，才知道哪些模块适合合并。</p>
 <h3>第二步，给同一个 CSS 输入模块安排一个输出位置</h3>
-<p>插件按模块标识记录分组结果。处理完 <code>base.module.css</code> 后，就把它从待分组的集合中移除。遇到另一条需要它的路由时，直接引用已经分好的文件。禁用态同理。最后把原来每条路由的模块序列换成文件序列。</p>
+<p>如果 A 和 B 总是在两个独立的文档中打开，各自打包一份基础样式也能正确显示。那为什么还要让同一个 CSS 模块只出现在一个 chunk 里？</p>
+<h4>为什么展开优惠券，购买按钮却变蓝了？</h4>
+<p>假设特卖页首屏显示「立即购买」，用户展开优惠券时才通过 <code>import()</code> 加载领券组件。两个组件都导入了 <code>base.module.css</code>，只有购买组件还导入了 <code>sale.module.css</code>。</p>
+<pre><code class="language-html">&lt;button class=&quot;ui_base ui_sale&quot;&gt;立即购买&lt;/button&gt;
+&lt;button class=&quot;ui_base&quot;&gt;领取优惠券&lt;/button&gt;
+</code></pre>
+<p>假设分包时把基础样式分别写进了两个文件。</p>
+<pre><code class="language-css">/* buy.css */
+.ui_base { background-color: #1e40af; } /* 基础蓝 */
+.ui_sale { background-color: #047857; } /* 特卖绿 */
+
+/* coupon.css */
+.ui_base { background-color: #1e40af; } /* 同一份基础蓝 */
+</code></pre>
+<p>首屏只有 <code>buy.css</code>，绿色排在蓝色之后，「立即购买」是绿色。展开优惠券后，运行时把 <code>coupon.css</code> 的链接插在 <code>buy.css</code> 之后。<strong>购买按钮的类名没变，最后一条匹配它的规则却变成了领券组件带来的基础蓝。</strong></p>
+<p>如果两个组件的加载次序反过来呢？把样式表按文档中的顺序展开，就能看出区别。</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>样式表顺序</th>
+<th>匹配「立即购买」的规则</th>
+<th>立即购买</th>
+<th>领取优惠券</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>buy.css</code> → <code>coupon.css</code></td>
+<td>蓝 → 绿 → 蓝</td>
+<td>蓝 ✗</td>
+<td>蓝 ✓</td>
+</tr>
+<tr>
+<td><code>coupon.css</code> → <code>buy.css</code></td>
+<td>蓝 → 蓝 → 绿</td>
+<td>绿 ✓</td>
+<td>蓝 ✓</td>
+</tr>
+</tbody></table></div>
+<p>这里两个组件都用了 CSS Modules。它们引用的是同一个 <code>base.module.css</code>，所以拿到的也是同一个局部类名 <code>ui_base</code>。即使类名带上哈希，第二份基础样式仍然能匹配购买按钮。</p>
+<h4>让两个组件引用同一份基础样式</h4>
+<p>一种分法是把基础蓝单独放进 <code>base.css</code>，让 <code>buy.css</code> 只保留特卖绿。购买组件先加载 <code>base.css</code>，再加载 <code>buy.css</code>。展开优惠券时，同一个 Rspack 运行时可以复用已加载的 <code>base.css</code>，绿色后面就不会再追加一份蓝色。</p>
+<p><strong>重复的规则不一定会改变颜色，关键在于它再次出现的位置。</strong> 如果允许复制模块，分包器就得考虑哪些组件会一起出现，以及每种加载顺序下的覆盖关系。CssChunkingPlugin 采用了更保守的约束，让参与分组的每个 CSS 输入模块只归属一个 CSS chunk。这个约束也适用于普通 CSS 文件。两个不同模块碰巧写了相同的声明，仍然按两个模块处理。</p>
+<p>回到开头的 A、B 两条路由。插件按模块标识记录分组结果。处理完 <code>base.module.css</code> 后，就把它从待分组的集合中移除。两条路由都引用分配给它的那一份文件。禁用态同理。</p>
 <pre><code class="language-text">输入     A  base → sale   → disabled
          B  base → signup → disabled
 
@@ -729,10 +771,9 @@ import { disabled } from &quot;./disabled.module.css&quot;
 引用     A  ① → ② → ④
          B  ① → ③ → ④
 </code></pre>
-<p>这里的「模块唯一」指同一个输入模块在这次分组里只有一个归属。它也适用于普通 CSS 文件。两个不同的源文件恰好写了相同的声明，仍然可以是两个模块。<strong>CSS Modules</strong> 则是另一件事，它通过局部类名限制选择器能匹配哪些元素。</p>
-<p>两个独立页面原本各带一份基础样式，显示也正确。唯一归属让它们能复用同一份产物，并减少同一模块被重复插入不同位置的机会。要保持正确的颜色，还得检查顺序和作用范围。</p>
+<p>现在每个模块都只输出了一次。只要满足这个条件，任意两个模块都能合并吗？</p>
 <h3>第三步，检查合并会把哪些规则带给谁</h3>
-<p>假如为了减少请求，再把两个页面的配色也放到一起，文件里会出现以下两条规则。</p>
+<p>假如把特卖和报名两份配色合并成一个文件，文件里会出现以下两条规则。</p>
 <pre><code class="language-css">/* 假设把两页的配色放在同一文件 */
 .action { background-color: #047857; } /* A */
 .action { background-color: #7c3aed; } /* B */
@@ -840,7 +881,7 @@ B    signup.module.css → sale.module.css      紫 → 绿
 <hr>
 <h3 id="code">实验与源码</h3>
 <p>两个开发服务器运行时，执行 <code>npm run check:dev</code> 核对各页的样式表内容、顺序和按钮颜色。执行 <code>npm run reproduce</code> 可重建 4 个项目开关前后的 8 组生产产物，并用 Chrome 验证 16 个独立页面。</p>
-<p>完整源码在 <code>examples/</code>，CSS 产物在 <code>results/css/</code>，逐页实测记录在 <code>results/rspack-results.json</code>。文中假设合并两页配色的例子和 JS 模块调用过程用于解释机制，未计入 Rspack 构建结果。</p>
+<p>完整源码在 <code>examples/</code>，CSS 产物在 <code>results/css/</code>，逐页实测记录在 <code>results/rspack-results.json</code>。JS 模块调用、展开优惠券和合并两页配色是用于解释原理的假设场景，未计入 Rspack 构建结果。</p>
 <footer><a href="#top">↑　回到开头</a></footer></article></main>
 <script>const observed = [{"scenario":"global","mode":"off","bytes":241,"assets":{"16.css":40,"267.css":40,"701.css":161},"pages":{"a":{"files":["701.css","267.css"],"classes":["ui_base action","ui_base action ui_disabled"],"colors":["rgb(4, 120, 87)","rgb(4, 120, 87)"]},"b":{"files":["701.css","16.css"],"classes":["ui_base action","ui_base action ui_disabled"],"colors":["rgb(124, 58, 237)","rgb(124, 58, 237)"]}},"css":{"16.css":".action { background-color: #7c3aed; }\n\n","267.css":".action { background-color: #047857; }\n\n","701.css":".ui_base {\n  background-color: #1e40af;\n  color: white;\n  border: 0;\n  border-radius: 6px;\n  padding: 10px 16px;\n}\n\n.ui_disabled { background-color: #64748b; }\n\n"}},{"scenario":"local","mode":"off","bytes":245,"assets":{"16.css":43,"267.css":41,"701.css":161},"pages":{"a":{"files":["701.css","267.css"],"classes":["ui_base ui_sale","ui_base ui_sale ui_disabled"],"colors":["rgb(4, 120, 87)","rgb(4, 120, 87)"]},"b":{"files":["701.css","16.css"],"classes":["ui_base ui_signup","ui_base ui_signup ui_disabled"],"colors":["rgb(124, 58, 237)","rgb(124, 58, 237)"]}},"css":{"16.css":".ui_signup { background-color: #7c3aed; }\n\n","267.css":".ui_sale { background-color: #047857; }\n\n","701.css":".ui_base {\n  background-color: #1e40af;\n  color: white;\n  border: 0;\n  border-radius: 6px;\n  padding: 10px 16px;\n}\n\n.ui_disabled { background-color: #64748b; }\n\n"}},{"scenario":"mixed","mode":"off","bytes":242,"assets":{"16.css":40,"267.css":41,"701.css":161},"pages":{"a":{"files":["701.css","267.css"],"classes":["ui_base ui_sale","ui_base ui_sale ui_disabled"],"colors":["rgb(4, 120, 87)","rgb(4, 120, 87)"]},"b":{"files":["701.css","16.css"],"classes":["ui_base action","ui_base action ui_disabled"],"colors":["rgb(124, 58, 237)","rgb(124, 58, 237)"]}},"css":{"16.css":".action { background-color: #7c3aed; }\n\n","267.css":".ui_sale { background-color: #047857; }\n\n","701.css":".ui_base {\n  background-color: #1e40af;\n  color: white;\n  border: 0;\n  border-radius: 6px;\n  padding: 10px 16px;\n}\n\n.ui_disabled { background-color: #64748b; }\n\n"}},{"scenario":"reversed","mode":"off","bytes":84,"assets":{"287.css":84},"pages":{"a":{"files":["287.css"],"classes":["ui_sale ui_signup"],"colors":["rgb(124, 58, 237)"]},"b":{"files":["287.css"],"classes":["ui_sale ui_signup"],"colors":["rgb(124, 58, 237)"]}},"css":{"287.css":".ui_sale { background-color: #047857; }\n\n.ui_signup { background-color: #7c3aed; }\n\n"}},{"scenario":"global","mode":"on","bytes":241,"assets":{"358.css":116,"425.css":45,"830.css":40,"961.css":40},"pages":{"a":{"files":["358.css","830.css","425.css"],"classes":["ui_base action","ui_base action ui_disabled"],"colors":["rgb(4, 120, 87)","rgb(100, 116, 139)"]},"b":{"files":["358.css","961.css","425.css"],"classes":["ui_base action","ui_base action ui_disabled"],"colors":["rgb(124, 58, 237)","rgb(100, 116, 139)"]}},"css":{"358.css":".ui_base {\n  background-color: #1e40af;\n  color: white;\n  border: 0;\n  border-radius: 6px;\n  padding: 10px 16px;\n}\n\n","425.css":".ui_disabled { background-color: #64748b; }\n\n","830.css":".action { background-color: #047857; }\n\n","961.css":".action { background-color: #7c3aed; }\n\n"}},{"scenario":"local","mode":"on","bytes":245,"assets":{"820.css":245},"pages":{"a":{"files":["820.css"],"classes":["ui_base ui_sale","ui_base ui_sale ui_disabled"],"colors":["rgb(4, 120, 87)","rgb(100, 116, 139)"]},"b":{"files":["820.css"],"classes":["ui_base ui_signup","ui_base ui_signup ui_disabled"],"colors":["rgb(124, 58, 237)","rgb(100, 116, 139)"]}},"css":{"820.css":".ui_base {\n  background-color: #1e40af;\n  color: white;\n  border: 0;\n  border-radius: 6px;\n  padding: 10px 16px;\n}\n\n.ui_sale { background-color: #047857; }\n\n.ui_signup { background-color: #7c3aed; }\n\n.ui_disabled { background-color: #64748b; }\n\n"}},{"scenario":"mixed","mode":"on","bytes":242,"assets":{"388.css":157,"425.css":45,"961.css":40},"pages":{"a":{"files":["388.css","425.css"],"classes":["ui_base ui_sale","ui_base ui_sale ui_disabled"],"colors":["rgb(4, 120, 87)","rgb(100, 116, 139)"]},"b":{"files":["388.css","961.css","425.css"],"classes":["ui_base action","ui_base action ui_disabled"],"colors":["rgb(124, 58, 237)","rgb(100, 116, 139)"]}},"css":{"388.css":".ui_base {\n  background-color: #1e40af;\n  color: white;\n  border: 0;\n  border-radius: 6px;\n  padding: 10px 16px;\n}\n\n.ui_sale { background-color: #047857; }\n\n","425.css":".ui_disabled { background-color: #64748b; }\n\n","961.css":".action { background-color: #7c3aed; }\n\n"}},{"scenario":"reversed","mode":"on","bytes":84,"assets":{"45.css":43,"480.css":41},"pages":{"a":{"files":["480.css","45.css"],"classes":["ui_sale ui_signup"],"colors":["rgb(124, 58, 237)"]},"b":{"files":["45.css","480.css"],"classes":["ui_sale ui_signup"],"colors":["rgb(4, 120, 87)"]}},"css":{"45.css":".ui_signup { background-color: #7c3aed; }\n\n","480.css":".ui_sale { background-color: #047857; }\n\n"}}];
 const make = (tag, cls = "", text = "") => {
