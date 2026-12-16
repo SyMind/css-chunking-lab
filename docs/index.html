@@ -693,31 +693,6 @@ B 匹配的规则   base        → signup → disabled
 </section>
 
 
-<h3>少发请求，多下载多少 CSS？</h3>
-<div class="table"><table>
-<thead>
-<tr>
-<th>页面配色（均开启插件）</th>
-<th align="right">全站 CSS 文件数</th>
-<th align="right">特卖页请求数</th>
-<th align="right">特卖页 CSS 大小</th>
-</tr>
-</thead>
-<tbody><tr>
-<td><a href="http://127.0.0.1:8088/global/?page=a">全局配色</a></td>
-<td align="right">4</td>
-<td align="right">3</td>
-<td align="right">195 B</td>
-</tr>
-<tr>
-<td><a href="http://127.0.0.1:8088/local/?page=a">局部配色</a></td>
-<td align="right">1</td>
-<td align="right">1</td>
-<td align="right">247 B</td>
-</tr>
-</tbody></table></div>
-<p>特卖页少发了 2 个请求，多下载了 52 B。其中 46 B 是报名页的配色，6 B 来自特卖页变长的类名。</p>
-<p>Rspack 2.3.7 的插件按文件名把 <code>.module.css</code> 归为局部样式。如果在里面用 <code>:global(.action)</code> 写全局规则，它仍可能影响另一页。</p>
 <h2 id="s5"><small>05</small>哪些问题还会发生，为什么？</h2>
 <h3>混合样式需要更严格的顺序检查</h3>
 <p>项目 03 在项目 01 的基础上，只把 A 改为局部配色，B 继续使用全局 <code>.action</code>。现在 <code>base</code> 可以接上 A 的 <code>sale</code>，于是 <code>disabled</code> 也进入了候选。它能接着合并吗？</p>
