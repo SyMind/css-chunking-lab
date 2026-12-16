@@ -479,7 +479,7 @@ h4 {
 }
 </style></head>
 <body id="top"><header><a href="#top"><b>Rspack</b>　/　CssChunkingPlugin 设计</a><a href="http://127.0.0.1:8080/global/?page=a" target="_blank" rel="noopener"><b>打开 rspack dev ↗</b></a></header>
-<main><aside><nav aria-label="目录"><p>本文目录</p><a href="#s1"><span>01</span>禁用按钮为什么变绿</a><a href="#s2"><span>02</span>JS 和 CSS 的顺序</a><a href="#s3"><span>03</span>全局 CSS 如何分包</a><a href="#s4"><span>04</span>CSS Modules 如何减少请求</a><a href="#s5"><span>05</span>loose 怎样减少请求</a><a href="#s6"><span>06</span>分包能解决到哪一步</a><a href="#code"><span>↳</span>实验与源码</a></nav></aside>
+<main><aside><nav aria-label="目录"><p>本文目录</p><a href="#s1"><span>01</span>禁用按钮为什么变绿</a><a href="#s2"><span>02</span>JS 和 CSS 的顺序</a><a href="#s3"><span>03</span>全局 CSS 如何分包</a><a href="#s4"><span>04</span>CSS Modules 如何减少请求</a><a href="#s5"><span>05</span>共享样式为什么被拆开</a><a href="#s6"><span>06</span>分包能解决到哪一步</a><a href="#code"><span>↳</span>实验与源码</a></nav></aside>
 <article><div class="intro">CSS CHUNKING　 /　 01</div><h1>为什么 CSS 需要单独的分包算法？</h1>
 <h2 id="s1"><small>01</small>从一个变绿的禁用按钮看分包产物</h2>
 <p>安装依赖后，在仓库根目录开两个终端，各运行一条命令。</p>
@@ -649,25 +649,45 @@ B 匹配的规则   base        → signup → disabled
 </section>
 
 
-<h2 id="s5"><small>05</small>loose 为什么能比 strict 少发一次 CSS 请求？</h2>
-<p>一个文档站的<a href="../examples/layout/a.js">文章页</a>按布局顺序导入三个组件，每个组件导入一份全局 CSS。</p>
+<h2 id="s5"><small>05</small>只改了文章页，为什么关于页的 CSS 也拆成了 4 份？</h2>
+<p>文档站最初只有一套布局。文章页和关于页都按顺序导入页头、标题、正文和页脚。每个组件引入一份全局 CSS，打包后两页共用一个文件。</p>
+<p>后来，<a href="../examples/layout/a.js">文章页</a>加了侧栏、作者信息和反馈入口。</p>
 <pre><code class="language-jsx">import Header from &quot;./Header&quot;
-import Sidebar from &quot;./Sidebar&quot;
+import Sidebar from &quot;./Sidebar&quot;   // 新增
+import Title from &quot;./Title&quot;
+import Author from &quot;./Author&quot;     // 新增
+import Content from &quot;./Content&quot;
+import Feedback from &quot;./Feedback&quot; // 新增
 import Footer from &quot;./Footer&quot;
 </code></pre>
-<p><a href="../examples/layout/b.js">关于页</a>也用页头和页脚，但没有侧栏。两页能把页头和页脚的样式合成一个公共文件吗？</p>
-<pre><code class="language-text">文章页    Header → Sidebar → Footer
-关于页    Header → Footer
+<p>重新构建后，文章页要请求 7 份 CSS。更意外的是，<strong><a href="../examples/layout/b.js">关于页</a>一行代码没改，CSS 请求也从 1 次变成了 4 次。</strong></p>
+<h3>为什么共享样式不能继续放在一起？</h3>
+<p>把两页的导入顺序对齐，看看新增的三个组件插在了哪里。</p>
+<pre><code class="language-text">文章页    页头 → 侧栏 → 标题 → 作者 → 正文 → 反馈 → 页脚
+关于页    页头 ───────→ 标题 ───────→ 正文 ───────→ 页脚
 </code></pre>
-<p>对比文章页的 <a href="http://127.0.0.1:8088/layout/?page=a">strict</a> 和 <a href="http://127.0.0.1:8088/layout-loose/?page=a">loose</a>。两边都启用 CssChunkingPlugin，只改一个选项。</p>
-<pre><code class="language-js">new CssChunkingPlugin({ strict: true })  // strict
-new CssChunkingPlugin({ strict: false }) // loose，默认值
+<p>这个站点启用了 CssChunkingPlugin 的<strong>严格模式（strict）</strong>。插件要保留每个页面原本导入的 CSS 在对应异步 chunk 里的相对顺序。</p>
+<pre><code class="language-js">new CssChunkingPlugin({ strict: true })
 </code></pre>
+<p>先看页头和标题。如果把它们放进同一个文件，文章页就没法把侧栏插在中间。把侧栏也打进去，又会让关于页加载它没导入的全局样式。</p>
+<p>作者和反馈也占据了两个共享组件之间的位置。为了让文章页能在三个位置插入自己的样式，插件只好把四份共享样式分开输出。<a href="http://127.0.0.1:8088/layout/?page=b">关于页</a>也就得逐个请求这四个文件。</p>
+<h3>如果组件之间没有样式覆盖呢？</h3>
+<p>文章页先导入侧栏再导入标题，只是因为页面这样布局。侧栏的绿色文字和标题的蓝色文字各自作用在不同元素上。即使把标题样式提前，显示效果也一样。</p>
+<p>CssChunkingPlugin 的**默认模式（loose）**允许放宽这类顺序。它根据各个原始 chunk 的导入记录推断依赖。</p>
+<pre><code class="language-js">new CssChunkingPlugin() // 等同于 { strict: false }
+</code></pre>
+<p>它的假设是，<strong>如果标题样式依赖侧栏样式，那么每个用到标题的原始 chunk 都应该先导入侧栏。</strong> 关于页有标题，却没有侧栏。于是插件推断，文章页也可以把标题样式提前，接到页头后面。</p>
+<p>同理，正文和页脚也可以提前。四份共享样式重新合成了<a href="../results/css/layout-loose/on/879.css">一个文件</a>。</p>
+<pre><code class="language-text">关于页    [页头 · 标题 · 正文 · 页脚]
+文章页    [页头 · 标题 · 正文 · 页脚] → [侧栏] → [作者] → [反馈]
+</code></pre>
+<p>对比<a href="http://127.0.0.1:8088/layout-loose/?page=b">关于页</a>和<a href="http://127.0.0.1:8088/layout-loose/?page=a">文章页</a>。关于页从 4 次请求降到 1 次，文章页从 7 次降到 4 次。</p>
+<p><strong>顺序和下载范围是两个问题。</strong> 这里全是全局样式，两种模式都让关于页只加载它导入的四份样式。上一章的配色用了 CSS Modules，即使开启严格模式，特卖页也会下载报名页的局部配色。</p>
 <section class="lab" id="layout" aria-label="文档站的两种 CSS 分包结果">
-  <div class="kicker">实验 03　/　同一份源码，两种分包结果</div>
+  <div class="kicker">实验 03　/　四份共享样式可以合并吗？</div>
   <div class="controls" role="group" aria-label="选择页面">
-    <button data-layout="a">文章页</button>
     <button data-layout="b">关于页</button>
+    <button data-layout="a">文章页</button>
   </div>
   <label
     ><input type="checkbox" id="overlap" /> 让页脚也使用
@@ -681,25 +701,13 @@ new CssChunkingPlugin({ strict: false }) // loose，默认值
 </section>
 
 
-<h3>strict 保留了什么顺序？</h3>
-<p>关于页的 <code>Header</code> 和 <code>Footer</code> 紧挨着，文章页却在中间插入了 <code>Sidebar</code>。一旦把页头和页脚合成一个文件，文章页就没法把侧栏样式插在中间了。把侧栏也打进去，又会让关于页加载它没导入的全局样式。</p>
-<p>所以 <code>strict</code> 把三份样式分开，文章页请求 3 份 CSS，关于页请求 2 份。</p>
-<h3>loose 凭什么把 Footer 提前？</h3>
-<p><code>loose</code> 假设，<strong>如果 Footer 依赖 Sidebar，那么每个包含 Footer 的原始 chunk 里，都应该先出现 Sidebar。</strong></p>
-<p>关于页有 <code>Footer</code>，却没有 <code>Sidebar</code>。于是插件推断，两者在文章页上的先后顺序也可以放宽。它沿着关于页的导入顺序，把 <code>Footer</code> 接到 <code>Header</code> 后面。</p>
-<pre><code class="language-text">             strict                         loose
-文章页    [Header] → [Sidebar] → [Footer]    [Header · Footer] → [Sidebar]
-关于页    [Header] → [Footer]                [Header · Footer]
-</code></pre>
-<p>两页各少发一次请求，没有多下载任何规则。侧栏和页脚分别给不同元素设置文字颜色，调换顺序也不影响显示。</p>
 <h3>什么时候这个假设会失效？</h3>
-<p>在文章页勾选「让页脚也使用 <code>.sidebar</code>」。只给页脚加一个类，保持导入和产物不变。</p>
+<p>切到文章页，勾选「让页脚也使用 <code>.sidebar</code>」。只给页脚加一个类，导入顺序和构建产物都不变。</p>
 <pre><code class="language-css">/* sidebar.css */ .sidebar { color: #047857; } /* 绿 */
 /* footer.css  */ .footer  { color: #64748b; } /* 灰 */
 </code></pre>
-<p>现在两条规则都匹配页脚。<a href="http://127.0.0.1:8088/layout/?page=a&overlap=1"><code>strict</code> 下</a>最后匹配的是 <code>.footer</code>，页脚仍是灰色。<a href="http://127.0.0.1:8088/layout-loose/?page=a&overlap=1"><code>loose</code> 下</a>最后匹配的是 <code>.sidebar</code>，页脚变绿。</p>
-<p><strong>Footer 可以单独使用。它和 Sidebar 一起出现时，样式顺序仍然可能很重要。</strong></p>
-<p><a href="../examples/03-mixed">项目 03</a> 的报名按钮也同时匹配配色和禁用态。对比 <a href="http://127.0.0.1:8088/mixed/?page=b">strict</a> 和 <a href="http://127.0.0.1:8088/mixed-loose/?page=b">loose</a>，看看「名额已满」的颜色。</p>
+<p>现在两条规则都匹配页脚。<a href="http://127.0.0.1:8088/layout/?page=a&overlap=1">严格模式</a>保留了侧栏在前、页脚在后的顺序，页脚仍是灰色。<a href="http://127.0.0.1:8088/layout-loose/?page=a&overlap=1">默认模式</a>把页脚提前到了共享文件里，后面的侧栏样式让页脚变绿。</p>
+<p><strong>关于页能单独使用页脚，无法证明文章页上页脚和侧栏的样式可以交换。</strong> 如果组件依赖这样的覆盖顺序，开启严格模式可以保留它。</p>
 <h3>相反的顺序无法写进同一份共享文件</h3>
 <p>项目 04 去掉基础和禁用态，让同一个按钮同时使用特卖和报名两个局部类。<a href="../examples/04-reversed/a.js">A</a> 和 <a href="../examples/04-reversed/b.js">B</a> 只调换了导入顺序。</p>
 <pre><code class="language-text">A    sale.module.css   → signup.module.css    绿 → 紫
@@ -723,7 +731,7 @@ B    signup.module.css → sale.module.css      紫 → 绿
 <p>两个开发服务器运行时，执行 <code>npm run check:dev</code> 核对各页的样式表内容、顺序和元素颜色。执行 <code>npm run reproduce</code> 可重建 11 组生产产物，并用 Chrome 验证 22 个独立页面。项目 03 和文档站都包含 <code>strict</code> 与 <code>loose</code> 的对照。</p>
 <p>完整源码在 <code>examples/</code>，CSS 产物在 <code>results/css/</code>，逐页实测记录在 <code>results/rspack-results.json</code>。JS 模块调用和合并两页配色是用于解释原理的假设场景，未计入 Rspack 构建结果。</p>
 <footer><a href="#top">↑　回到开头</a></footer></article></main>
-<script>const observed = [{"scenario":"global","mode":"off","bytes":235,"assets":{"16.css":40,"267.css":40,"767.css":155},"pages":{"a":{"files":["767.css","267.css"],"classes":["base action","base action disabled"],"colors":["rgb(4, 120, 87)","rgb(4, 120, 87)"]},"b":{"files":["767.css","16.css"],"classes":["base action","base action disabled"],"colors":["rgb(124, 58, 237)","rgb(124, 58, 237)"]}},"css":{"16.css":".action { background-color: #7c3aed; }\n\n","267.css":".action { background-color: #047857; }\n\n","767.css":".base {\n  background-color: #1e40af;\n  color: white;\n  border: 0;\n  border-radius: 6px;\n  padding: 10px 16px;\n}\n\n.disabled { background-color: #64748b; }\n\n"}},{"scenario":"local","mode":"off","bytes":247,"assets":{"16.css":46,"267.css":46,"767.css":155},"pages":{"a":{"files":["767.css","267.css"],"classes":["base action_Rp2fn","base action_Rp2fn disabled"],"colors":["rgb(4, 120, 87)","rgb(4, 120, 87)"]},"b":{"files":["767.css","16.css"],"classes":["base action_m94jv","base action_m94jv disabled"],"colors":["rgb(124, 58, 237)","rgb(124, 58, 237)"]}},"css":{"16.css":".action_m94jv { background-color: #7c3aed; }\n\n","267.css":".action_Rp2fn { background-color: #047857; }\n\n","767.css":".base {\n  background-color: #1e40af;\n  color: white;\n  border: 0;\n  border-radius: 6px;\n  padding: 10px 16px;\n}\n\n.disabled { background-color: #64748b; }\n\n"}},{"scenario":"mixed","mode":"off","bytes":241,"assets":{"16.css":40,"267.css":46,"767.css":155},"pages":{"a":{"files":["767.css","267.css"],"classes":["base action_ct38v","base action_ct38v disabled"],"colors":["rgb(4, 120, 87)","rgb(4, 120, 87)"]},"b":{"files":["767.css","16.css"],"classes":["base action","base action disabled"],"colors":["rgb(124, 58, 237)","rgb(124, 58, 237)"]}},"css":{"16.css":".action { background-color: #7c3aed; }\n\n","267.css":".action_ct38v { background-color: #047857; }\n\n","767.css":".base {\n  background-color: #1e40af;\n  color: white;\n  border: 0;\n  border-radius: 6px;\n  padding: 10px 16px;\n}\n\n.disabled { background-color: #64748b; }\n\n"}},{"scenario":"reversed","mode":"off","bytes":92,"assets":{"287.css":92},"pages":{"a":{"files":["287.css"],"classes":["action_GeU28 action_3FtQq"],"colors":["rgb(124, 58, 237)"]},"b":{"files":["287.css"],"classes":["action_GeU28 action_3FtQq"],"colors":["rgb(124, 58, 237)"]}},"css":{"287.css":".action_GeU28 { background-color: #047857; }\n\n.action_3FtQq { background-color: #7c3aed; }\n\n"}},{"scenario":"global","mode":"on","bytes":235,"assets":{"752.css":113,"830.css":40,"961.css":40,"981.css":42},"pages":{"a":{"files":["752.css","830.css","981.css"],"classes":["base action","base action disabled"],"colors":["rgb(4, 120, 87)","rgb(100, 116, 139)"]},"b":{"files":["752.css","961.css","981.css"],"classes":["base action","base action disabled"],"colors":["rgb(124, 58, 237)","rgb(100, 116, 139)"]}},"css":{"752.css":".base {\n  background-color: #1e40af;\n  color: white;\n  border: 0;\n  border-radius: 6px;\n  padding: 10px 16px;\n}\n\n","830.css":".action { background-color: #047857; }\n\n","961.css":".action { background-color: #7c3aed; }\n\n","981.css":".disabled { background-color: #64748b; }\n\n"}},{"scenario":"local","mode":"on","bytes":247,"assets":{"382.css":247},"pages":{"a":{"files":["382.css"],"classes":["base action_Rp2fn","base action_Rp2fn disabled"],"colors":["rgb(4, 120, 87)","rgb(100, 116, 139)"]},"b":{"files":["382.css"],"classes":["base action_m94jv","base action_m94jv disabled"],"colors":["rgb(124, 58, 237)","rgb(100, 116, 139)"]}},"css":{"382.css":".base {\n  background-color: #1e40af;\n  color: white;\n  border: 0;\n  border-radius: 6px;\n  padding: 10px 16px;\n}\n\n.action_Rp2fn { background-color: #047857; }\n\n.action_m94jv { background-color: #7c3aed; }\n\n.disabled { background-color: #64748b; }\n\n"}},{"scenario":"mixed","mode":"on","bytes":241,"assets":{"450.css":159,"961.css":40,"981.css":42},"pages":{"a":{"files":["450.css","981.css"],"classes":["base action_ct38v","base action_ct38v disabled"],"colors":["rgb(4, 120, 87)","rgb(100, 116, 139)"]},"b":{"files":["450.css","961.css","981.css"],"classes":["base action","base action disabled"],"colors":["rgb(124, 58, 237)","rgb(100, 116, 139)"]}},"css":{"450.css":".base {\n  background-color: #1e40af;\n  color: white;\n  border: 0;\n  border-radius: 6px;\n  padding: 10px 16px;\n}\n\n.action_ct38v { background-color: #047857; }\n\n","961.css":".action { background-color: #7c3aed; }\n\n","981.css":".disabled { background-color: #64748b; }\n\n"}},{"scenario":"reversed","mode":"on","bytes":92,"assets":{"45.css":46,"480.css":46},"pages":{"a":{"files":["480.css","45.css"],"classes":["action_GeU28 action_3FtQq"],"colors":["rgb(124, 58, 237)"]},"b":{"files":["45.css","480.css"],"classes":["action_GeU28 action_3FtQq"],"colors":["rgb(4, 120, 87)"]}},"css":{"45.css":".action_3FtQq { background-color: #7c3aed; }\n\n","480.css":".action_GeU28 { background-color: #047857; }\n\n"}},{"scenario":"mixed-loose","mode":"on","bytes":241,"assets":{"295.css":201,"961.css":40},"pages":{"a":{"files":["295.css"],"classes":["base action_ct38v","base action_ct38v disabled"],"colors":["rgb(4, 120, 87)","rgb(100, 116, 139)"]},"b":{"files":["295.css","961.css"],"classes":["base action","base action disabled"],"colors":["rgb(124, 58, 237)","rgb(124, 58, 237)"]}},"css":{"295.css":".base {\n  background-color: #1e40af;\n  color: white;\n  border: 0;\n  border-radius: 6px;\n  padding: 10px 16px;\n}\n\n.action_ct38v { background-color: #047857; }\n\n.disabled { background-color: #64748b; }\n\n","961.css":".action { background-color: #7c3aed; }\n\n"}},{"scenario":"layout","mode":"on","bytes":88,"assets":{"40.css":29,"479.css":30,"642.css":29},"pages":{"a":{"files":["40.css","479.css","642.css"],"classes":["header","sidebar","footer"],"colors":["rgb(30, 64, 175)","rgb(4, 120, 87)","rgb(100, 116, 139)"]},"b":{"files":["40.css","642.css"],"classes":["header","footer"],"colors":["rgb(30, 64, 175)","rgb(100, 116, 139)"]}},"css":{"40.css":".header { color: #1e40af; }\n\n","479.css":".sidebar { color: #047857; }\n\n","642.css":".footer { color: #64748b; }\n\n"}},{"scenario":"layout-loose","mode":"on","bytes":88,"assets":{"312.css":58,"479.css":30},"pages":{"a":{"files":["312.css","479.css"],"classes":["header","sidebar","footer"],"colors":["rgb(30, 64, 175)","rgb(4, 120, 87)","rgb(100, 116, 139)"]},"b":{"files":["312.css"],"classes":["header","footer"],"colors":["rgb(30, 64, 175)","rgb(100, 116, 139)"]}},"css":{"312.css":".header { color: #1e40af; }\n\n.footer { color: #64748b; }\n\n","479.css":".sidebar { color: #047857; }\n\n"}}];
+<script>const observed = [{"scenario":"global","mode":"off","bytes":235,"assets":{"16.css":40,"267.css":40,"767.css":155},"pages":{"a":{"files":["767.css","267.css"],"classes":["base action","base action disabled"],"colors":["rgb(4, 120, 87)","rgb(4, 120, 87)"]},"b":{"files":["767.css","16.css"],"classes":["base action","base action disabled"],"colors":["rgb(124, 58, 237)","rgb(124, 58, 237)"]}},"css":{"16.css":".action { background-color: #7c3aed; }\n\n","267.css":".action { background-color: #047857; }\n\n","767.css":".base {\n  background-color: #1e40af;\n  color: white;\n  border: 0;\n  border-radius: 6px;\n  padding: 10px 16px;\n}\n\n.disabled { background-color: #64748b; }\n\n"}},{"scenario":"local","mode":"off","bytes":247,"assets":{"16.css":46,"267.css":46,"767.css":155},"pages":{"a":{"files":["767.css","267.css"],"classes":["base action_Rp2fn","base action_Rp2fn disabled"],"colors":["rgb(4, 120, 87)","rgb(4, 120, 87)"]},"b":{"files":["767.css","16.css"],"classes":["base action_m94jv","base action_m94jv disabled"],"colors":["rgb(124, 58, 237)","rgb(124, 58, 237)"]}},"css":{"16.css":".action_m94jv { background-color: #7c3aed; }\n\n","267.css":".action_Rp2fn { background-color: #047857; }\n\n","767.css":".base {\n  background-color: #1e40af;\n  color: white;\n  border: 0;\n  border-radius: 6px;\n  padding: 10px 16px;\n}\n\n.disabled { background-color: #64748b; }\n\n"}},{"scenario":"mixed","mode":"off","bytes":241,"assets":{"16.css":40,"267.css":46,"767.css":155},"pages":{"a":{"files":["767.css","267.css"],"classes":["base action_ct38v","base action_ct38v disabled"],"colors":["rgb(4, 120, 87)","rgb(4, 120, 87)"]},"b":{"files":["767.css","16.css"],"classes":["base action","base action disabled"],"colors":["rgb(124, 58, 237)","rgb(124, 58, 237)"]}},"css":{"16.css":".action { background-color: #7c3aed; }\n\n","267.css":".action_ct38v { background-color: #047857; }\n\n","767.css":".base {\n  background-color: #1e40af;\n  color: white;\n  border: 0;\n  border-radius: 6px;\n  padding: 10px 16px;\n}\n\n.disabled { background-color: #64748b; }\n\n"}},{"scenario":"reversed","mode":"off","bytes":92,"assets":{"287.css":92},"pages":{"a":{"files":["287.css"],"classes":["action_GeU28 action_3FtQq"],"colors":["rgb(124, 58, 237)"]},"b":{"files":["287.css"],"classes":["action_GeU28 action_3FtQq"],"colors":["rgb(124, 58, 237)"]}},"css":{"287.css":".action_GeU28 { background-color: #047857; }\n\n.action_3FtQq { background-color: #7c3aed; }\n\n"}},{"scenario":"global","mode":"on","bytes":235,"assets":{"752.css":113,"830.css":40,"961.css":40,"981.css":42},"pages":{"a":{"files":["752.css","830.css","981.css"],"classes":["base action","base action disabled"],"colors":["rgb(4, 120, 87)","rgb(100, 116, 139)"]},"b":{"files":["752.css","961.css","981.css"],"classes":["base action","base action disabled"],"colors":["rgb(124, 58, 237)","rgb(100, 116, 139)"]}},"css":{"752.css":".base {\n  background-color: #1e40af;\n  color: white;\n  border: 0;\n  border-radius: 6px;\n  padding: 10px 16px;\n}\n\n","830.css":".action { background-color: #047857; }\n\n","961.css":".action { background-color: #7c3aed; }\n\n","981.css":".disabled { background-color: #64748b; }\n\n"}},{"scenario":"local","mode":"on","bytes":247,"assets":{"382.css":247},"pages":{"a":{"files":["382.css"],"classes":["base action_Rp2fn","base action_Rp2fn disabled"],"colors":["rgb(4, 120, 87)","rgb(100, 116, 139)"]},"b":{"files":["382.css"],"classes":["base action_m94jv","base action_m94jv disabled"],"colors":["rgb(124, 58, 237)","rgb(100, 116, 139)"]}},"css":{"382.css":".base {\n  background-color: #1e40af;\n  color: white;\n  border: 0;\n  border-radius: 6px;\n  padding: 10px 16px;\n}\n\n.action_Rp2fn { background-color: #047857; }\n\n.action_m94jv { background-color: #7c3aed; }\n\n.disabled { background-color: #64748b; }\n\n"}},{"scenario":"mixed","mode":"on","bytes":241,"assets":{"450.css":159,"961.css":40,"981.css":42},"pages":{"a":{"files":["450.css","981.css"],"classes":["base action_ct38v","base action_ct38v disabled"],"colors":["rgb(4, 120, 87)","rgb(100, 116, 139)"]},"b":{"files":["450.css","961.css","981.css"],"classes":["base action","base action disabled"],"colors":["rgb(124, 58, 237)","rgb(100, 116, 139)"]}},"css":{"450.css":".base {\n  background-color: #1e40af;\n  color: white;\n  border: 0;\n  border-radius: 6px;\n  padding: 10px 16px;\n}\n\n.action_ct38v { background-color: #047857; }\n\n","961.css":".action { background-color: #7c3aed; }\n\n","981.css":".disabled { background-color: #64748b; }\n\n"}},{"scenario":"reversed","mode":"on","bytes":92,"assets":{"45.css":46,"480.css":46},"pages":{"a":{"files":["480.css","45.css"],"classes":["action_GeU28 action_3FtQq"],"colors":["rgb(124, 58, 237)"]},"b":{"files":["45.css","480.css"],"classes":["action_GeU28 action_3FtQq"],"colors":["rgb(4, 120, 87)"]}},"css":{"45.css":".action_3FtQq { background-color: #7c3aed; }\n\n","480.css":".action_GeU28 { background-color: #047857; }\n\n"}},{"scenario":"mixed-loose","mode":"on","bytes":241,"assets":{"295.css":201,"961.css":40},"pages":{"a":{"files":["295.css"],"classes":["base action_ct38v","base action_ct38v disabled"],"colors":["rgb(4, 120, 87)","rgb(100, 116, 139)"]},"b":{"files":["295.css","961.css"],"classes":["base action","base action disabled"],"colors":["rgb(124, 58, 237)","rgb(124, 58, 237)"]}},"css":{"295.css":".base {\n  background-color: #1e40af;\n  color: white;\n  border: 0;\n  border-radius: 6px;\n  padding: 10px 16px;\n}\n\n.action_ct38v { background-color: #047857; }\n\n.disabled { background-color: #64748b; }\n\n","961.css":".action { background-color: #7c3aed; }\n\n"}},{"scenario":"layout","mode":"on","bytes":206,"assets":{"322.css":31,"337.css":28,"40.css":29,"406.css":29,"479.css":30,"642.css":29,"850.css":30},"pages":{"a":{"files":["40.css","479.css","337.css","406.css","850.css","322.css","642.css"],"classes":["header","sidebar","title","author","content","feedback","footer"],"colors":["rgb(30, 64, 175)","rgb(4, 120, 87)","rgb(30, 64, 175)","rgb(4, 120, 87)","rgb(30, 64, 175)","rgb(4, 120, 87)","rgb(100, 116, 139)"]},"b":{"files":["40.css","337.css","850.css","642.css"],"classes":["header","title","content","footer"],"colors":["rgb(30, 64, 175)","rgb(30, 64, 175)","rgb(30, 64, 175)","rgb(100, 116, 139)"]}},"css":{"322.css":".feedback { color: #047857; }\n\n","337.css":".title { color: #1e40af; }\n\n","40.css":".header { color: #1e40af; }\n\n","406.css":".author { color: #047857; }\n\n","479.css":".sidebar { color: #047857; }\n\n","642.css":".footer { color: #64748b; }\n\n","850.css":".content { color: #1e40af; }\n\n"}},{"scenario":"layout-loose","mode":"on","bytes":206,"assets":{"322.css":31,"406.css":29,"479.css":30,"879.css":116},"pages":{"a":{"files":["879.css","479.css","406.css","322.css"],"classes":["header","sidebar","title","author","content","feedback","footer"],"colors":["rgb(30, 64, 175)","rgb(4, 120, 87)","rgb(30, 64, 175)","rgb(4, 120, 87)","rgb(30, 64, 175)","rgb(4, 120, 87)","rgb(100, 116, 139)"]},"b":{"files":["879.css"],"classes":["header","title","content","footer"],"colors":["rgb(30, 64, 175)","rgb(30, 64, 175)","rgb(30, 64, 175)","rgb(100, 116, 139)"]}},"css":{"322.css":".feedback { color: #047857; }\n\n","406.css":".author { color: #047857; }\n\n","479.css":".sidebar { color: #047857; }\n\n","879.css":".header { color: #1e40af; }\n\n.title { color: #1e40af; }\n\n.content { color: #1e40af; }\n\n.footer { color: #64748b; }\n\n"}}];
 const make = (tag, cls = "", text = "") => {
   const element = document.createElement(tag);
   element.className = cls;
@@ -879,9 +887,25 @@ function setupLayout() {
   const section = document.getElementById("layout");
   const toggle = section.querySelector("#overlap");
   const twins = section.querySelector(".twins");
-  const names = { header: "页头", sidebar: "侧栏", footer: "页脚" };
-  const tokens = { header: "base", sidebar: "sale", footer: "disabled" };
-  let page = "a";
+  const names = {
+    header: "页头",
+    sidebar: "侧栏",
+    title: "标题",
+    author: "作者",
+    content: "正文",
+    feedback: "反馈",
+    footer: "页脚",
+  };
+  const tokens = {
+    header: "base",
+    sidebar: "sale",
+    title: "base",
+    author: "sale",
+    content: "base",
+    feedback: "sale",
+    footer: "disabled",
+  };
+  let page = "b";
 
   function render() {
     const runs = ["layout", "layout-loose"].map((scenario) =>
@@ -900,7 +924,7 @@ function setupLayout() {
         make(
           "h4",
           "",
-          `${strict ? "strict" : "loose"} · ${files.length} 个请求 · ${bytes} B`,
+          `${strict ? "严格模式 strict" : "默认模式 loose"} · ${files.length} 个请求 · ${bytes} B`,
         ),
       );
       const seq = make("div", "seq");
@@ -940,8 +964,8 @@ function setupLayout() {
     section.querySelector(".detail").textContent = change
       ? "页脚同时匹配两条规则。strict 下灰色在后，loose 下绿色在后。"
       : page === "b"
-        ? "关于页没有导入侧栏样式。页头和页脚合成一份，省下一个请求。"
-        : "loose 把页脚移到侧栏之前，和页头合并。少发一次请求，颜色不变。";
+        ? "关于页只加载四个共享组件的样式。合并后少发三次请求，颜色不变。"
+        : "四份共享样式合成一个文件。侧栏、作者和反馈各占一份，文章页从七个请求减到四个。";
   }
   toggle.onchange = render;
   options("layout", page, (id) => {

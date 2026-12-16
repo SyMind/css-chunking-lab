@@ -153,9 +153,25 @@ function setupLayout() {
   const section = document.getElementById("layout");
   const toggle = section.querySelector("#overlap");
   const twins = section.querySelector(".twins");
-  const names = { header: "页头", sidebar: "侧栏", footer: "页脚" };
-  const tokens = { header: "base", sidebar: "sale", footer: "disabled" };
-  let page = "a";
+  const names = {
+    header: "页头",
+    sidebar: "侧栏",
+    title: "标题",
+    author: "作者",
+    content: "正文",
+    feedback: "反馈",
+    footer: "页脚",
+  };
+  const tokens = {
+    header: "base",
+    sidebar: "sale",
+    title: "base",
+    author: "sale",
+    content: "base",
+    feedback: "sale",
+    footer: "disabled",
+  };
+  let page = "b";
 
   function render() {
     const runs = ["layout", "layout-loose"].map((scenario) =>
@@ -174,7 +190,7 @@ function setupLayout() {
         make(
           "h4",
           "",
-          `${strict ? "strict" : "loose"} · ${files.length} 个请求 · ${bytes} B`,
+          `${strict ? "严格模式 strict" : "默认模式 loose"} · ${files.length} 个请求 · ${bytes} B`,
         ),
       );
       const seq = make("div", "seq");
@@ -214,8 +230,8 @@ function setupLayout() {
     section.querySelector(".detail").textContent = change
       ? "页脚同时匹配两条规则。strict 下灰色在后，loose 下绿色在后。"
       : page === "b"
-        ? "关于页没有导入侧栏样式。页头和页脚合成一份，省下一个请求。"
-        : "loose 把页脚移到侧栏之前，和页头合并。少发一次请求，颜色不变。";
+        ? "关于页只加载四个共享组件的样式。合并后少发三次请求，颜色不变。"
+        : "四份共享样式合成一个文件。侧栏、作者和反馈各占一份，文章页从七个请求减到四个。";
   }
   toggle.onchange = render;
   options("layout", page, (id) => {

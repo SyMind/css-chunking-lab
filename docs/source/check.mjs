@@ -94,7 +94,9 @@ try {
           .locator(".layout-preview span")
           .evaluateAll((els) => els.map((el) => getComputedStyle(el).color));
         const desired = [...expected.colors];
-        if (index === 1 && overlap && id === "a") desired[2] = desired[1];
+        if (index === 1 && overlap && id === "a")
+          desired[expected.classes.indexOf("footer")] =
+            desired[expected.classes.indexOf("sidebar")];
         assert.deepEqual(colors, desired);
         assert.equal(
           await panel.locator(".open-demo").getAttribute("href"),
@@ -103,6 +105,8 @@ try {
         );
       }
     }
+    await checkLayout("b", false);
+    await layout.locator("[data-layout=a]").click();
     await checkLayout("a", false);
     await layout.locator("#overlap").check();
     await checkLayout("a", true);

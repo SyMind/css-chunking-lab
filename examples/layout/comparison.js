@@ -16,10 +16,11 @@ export function setupComparison(page) {
       item.prepend(selectors.join(" → ") + "　");
     }
   }
+  const order = [...main.children].map((el) => el.textContent).join(" → ");
   main.insertAdjacentHTML(
     "beforebegin",
     `
-    <p>导入顺序　${page === "b" ? "Header → Footer" : "Header → Sidebar → Footer"}</p>
+    <p>导入顺序　${order}</p>
     <label><input type="checkbox" id="overlap"> 让页脚也使用 <code>.sidebar</code></label>
   `,
   );
@@ -35,7 +36,7 @@ export function setupComparison(page) {
     footer.textContent = `页脚（${color}） · .${footer.className.split(" ").join(".")}`;
     if (page === "b") {
       note.textContent =
-        "关于页有 Footer，没有 Sidebar。loose 据此推断，文章页的页脚样式也可以放到侧栏之前。";
+        "关于页只用页头、标题、正文和页脚。严格模式为文章页的三个专属组件留出位置，默认模式将四份共享样式合并。";
     } else if (toggle.checked) {
       note.textContent =
         color === "绿"
@@ -45,9 +46,9 @@ export function setupComparison(page) {
       note.textContent = "勾选后，侧栏和页脚的样式会同时匹配页脚。";
     } else {
       note.textContent =
-        files.length === 3
-          ? "页头和页脚分开输出，侧栏样式可以放在中间。"
-          : "关于页单独使用页头和页脚。loose 允许页脚提前和页头合并，文章页少发一次请求。";
+        files.length === 7
+          ? "四份共享样式之间各有一个文章页专属组件。严格模式保留这三个位置，生成七份 CSS。"
+          : "关于页没有侧栏、作者和反馈也能用这四个共享组件。loose 将共享样式合并，文章页少发三次请求。";
     }
     if (location.protocol !== "file:") {
       const current = new URL(location.href);

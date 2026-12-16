@@ -7,7 +7,7 @@ const nav = [
   "JS 和 CSS 的顺序",
   "全局 CSS 如何分包",
   "CSS Modules 如何减少请求",
-  "loose 怎样减少请求",
+  "共享样式为什么被拆开",
   "分包能解决到哪一步",
 ];
 let idx = 0;

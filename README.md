@@ -72,19 +72,17 @@ plugins: process.env.CSS_CHUNKING === "1" ? [new CssChunkingPlugin()] : [],
 
 项目 01、02 用插件默认模式。项目 03、04 开启插件时使用 `strict: true`。想单独讲一个例子，可以进入该目录执行同样的命令，默认端口依次为 8081、8082、8083、8084。
 
-## 只比较默认模式和严格模式
+## 只改了文章页，为什么关于页也多发了三次 CSS 请求？
 
-在仓库根目录运行 `CSS_CHUNKING=1 pnpm dev --port 8088`。以下两组都使用同一份源码，只切换 `strict`。
+在仓库根目录运行 `CSS_CHUNKING=1 pnpm dev --port 8088`。打开[关于页](http://127.0.0.1:8088/layout/?page=b)，看看页底的四份 CSS。
 
-### loose 为什么能少发一次请求？
+[关于页](examples/layout/b.js)只用页头、标题、正文和页脚。[文章页](examples/layout/a.js)在这四个组件之间分别插入了侧栏、作者和反馈。两页原先用同一套布局时，共享样式可以放在一个文件里。
 
-打开[文档站的文章页](http://127.0.0.1:8088/layout/?page=a)，从 strict 切到 [loose](http://127.0.0.1:8088/layout-loose/?page=a)。对照页底每个文件的选择器，页脚和页头合并，CSS 请求从 3 次降到 2 次，颜色不变。
+1. 打开[严格模式（strict）下的文章页](http://127.0.0.1:8088/layout/?page=a)。为了保留三个插入位置，四份共享样式必须分开。文章页请求 7 份 CSS，关于页请求 4 份。
+2. 切换到[默认模式（loose）](http://127.0.0.1:8088/layout-loose/?page=a)。关于页能独立使用这四个共享组件，插件推断它们不依赖另外三个组件的样式，合并后两页分别只请求 4 份和 1 份。
+3. 在文章页勾选「让页脚也使用 `.sidebar`」，再切换模式。[严格模式的页脚是灰色](http://127.0.0.1:8088/layout/?page=a&overlap=1)，[默认模式的页脚变成绿色](http://127.0.0.1:8088/layout-loose/?page=a&overlap=1)。这次两条规则都匹配页脚，顺序会影响结果。
 
-再看[关于页](http://127.0.0.1:8088/layout-loose/?page=b)。这里有 Footer 却没有 Sidebar，于是 loose 推断文章页上 Footer 也可以排在 Sidebar 前面。
-
-回到文章页，勾选「让页脚也使用 `.sidebar`」，再切换模式。相同的 CSS 产物下，[strict 的页脚是灰色](http://127.0.0.1:8088/layout/?page=a&overlap=1)，[loose 的页脚变成绿色](http://127.0.0.1:8088/layout-loose/?page=a&overlap=1)。这次两条规则都匹配页脚，顺序就很重要。
-
-[文档站源码](examples/layout) · [项目 03 的报名按钮（strict）](http://127.0.0.1:8088/mixed/?page=b) · [报名按钮（loose）](http://127.0.0.1:8088/mixed-loose/?page=b)
+项目 03 也可以对比[严格模式](http://127.0.0.1:8088/mixed/?page=b)和[默认模式](http://127.0.0.1:8088/mixed-loose/?page=b)下报名按钮的颜色。
 
 ## 复核结果
 

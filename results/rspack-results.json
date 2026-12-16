@@ -350,25 +350,41 @@
     {
       "scenario": "layout",
       "mode": "on",
-      "bytes": 88,
+      "bytes": 206,
       "assets": {
+        "322.css": 31,
+        "337.css": 28,
         "40.css": 29,
+        "406.css": 29,
         "479.css": 30,
-        "642.css": 29
+        "642.css": 29,
+        "850.css": 30
       },
       "pages": {
         "a": {
           "files": [
             "40.css",
             "479.css",
+            "337.css",
+            "406.css",
+            "850.css",
+            "322.css",
             "642.css"
           ],
           "classes": [
             "header",
             "sidebar",
+            "title",
+            "author",
+            "content",
+            "feedback",
             "footer"
           ],
           "colors": [
+            "rgb(30, 64, 175)",
+            "rgb(4, 120, 87)",
+            "rgb(30, 64, 175)",
+            "rgb(4, 120, 87)",
             "rgb(30, 64, 175)",
             "rgb(4, 120, 87)",
             "rgb(100, 116, 139)"
@@ -377,13 +393,19 @@
         "b": {
           "files": [
             "40.css",
+            "337.css",
+            "850.css",
             "642.css"
           ],
           "classes": [
             "header",
+            "title",
+            "content",
             "footer"
           ],
           "colors": [
+            "rgb(30, 64, 175)",
+            "rgb(30, 64, 175)",
             "rgb(30, 64, 175)",
             "rgb(100, 116, 139)"
           ]
@@ -393,23 +415,35 @@
     {
       "scenario": "layout-loose",
       "mode": "on",
-      "bytes": 88,
+      "bytes": 206,
       "assets": {
-        "312.css": 58,
-        "479.css": 30
+        "322.css": 31,
+        "406.css": 29,
+        "479.css": 30,
+        "879.css": 116
       },
       "pages": {
         "a": {
           "files": [
-            "312.css",
-            "479.css"
+            "879.css",
+            "479.css",
+            "406.css",
+            "322.css"
           ],
           "classes": [
             "header",
             "sidebar",
+            "title",
+            "author",
+            "content",
+            "feedback",
             "footer"
           ],
           "colors": [
+            "rgb(30, 64, 175)",
+            "rgb(4, 120, 87)",
+            "rgb(30, 64, 175)",
+            "rgb(4, 120, 87)",
             "rgb(30, 64, 175)",
             "rgb(4, 120, 87)",
             "rgb(100, 116, 139)"
@@ -417,13 +451,17 @@
         },
         "b": {
           "files": [
-            "312.css"
+            "879.css"
           ],
           "classes": [
             "header",
+            "title",
+            "content",
             "footer"
           ],
           "colors": [
+            "rgb(30, 64, 175)",
+            "rgb(30, 64, 175)",
             "rgb(30, 64, 175)",
             "rgb(100, 116, 139)"
           ]

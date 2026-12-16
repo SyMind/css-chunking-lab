@@ -5,6 +5,10 @@ const { runs } = require("../results/rspack-results.json");
 // Each string describes the rules in one CSS file. Each pair describes A and B.
 const rules = {
   header: ["header", "#1e40af"],
+  title: ["title", "#1e40af"],
+  author: ["author", "#047857"],
+  content: ["content", "#1e40af"],
+  feedback: ["feedback", "#047857"],
   sidebar: ["sidebar", "#047857"],
   footer: ["footer", "#64748b"],
   base: ["base", "#1e40af"],
@@ -14,6 +18,16 @@ const rules = {
   localSignup: ["action_*", "#7c3aed"],
   disabled: ["disabled", "#64748b"],
 };
+const article = [
+  "header",
+  "sidebar",
+  "title",
+  "author",
+  "content",
+  "feedback",
+  "footer",
+];
+const about = ["header", "title", "content", "footer"];
 const expected = {
   "global/off": [
     ["base disabled", "sale"],
@@ -48,11 +62,11 @@ const expected = {
     ["base localSale disabled"],
     ["base localSale disabled", "signup"],
   ],
-  "layout/on": [
-    ["header", "sidebar", "footer"],
-    ["header", "footer"],
+  "layout/on": [article, about],
+  "layout-loose/on": [
+    [about.join(" "), "sidebar", "author", "feedback"],
+    [about.join(" ")],
   ],
-  "layout-loose/on": [["header footer", "sidebar"], ["header footer"]],
 };
 const gray = "rgb(100, 116, 139)",
   green = "rgb(4, 120, 87)",
@@ -99,13 +113,12 @@ for (const run of runs) {
     );
     if (run.scenario === "layout" || run.scenario === "layout-loose") {
       const blue = "rgb(30, 64, 175)";
-      assert.deepEqual(
-        page.classes,
-        id === "a" ? ["header", "sidebar", "footer"] : ["header", "footer"],
-      );
+      assert.deepEqual(page.classes, id === "a" ? article : about);
       assert.deepEqual(
         page.colors,
-        id === "a" ? [blue, green, gray] : [blue, gray],
+        id === "a"
+          ? [blue, green, blue, green, blue, green, gray]
+          : [blue, blue, blue, gray],
       );
       continue;
     }

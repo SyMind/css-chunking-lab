@@ -175,66 +175,80 @@ B 匹配的规则   base        → signup → disabled
 
 <!-- scope-demo -->
 
-## 5. loose 为什么能比 strict 少发一次 CSS 请求？
+## 5. 只改了文章页，为什么关于页的 CSS 也拆成了 4 份？
 
-一个文档站的[文章页](../examples/layout/a.js)按布局顺序导入三个组件，每个组件导入一份全局 CSS。
+文档站最初只有一套布局。文章页和关于页都按顺序导入页头、标题、正文和页脚。每个组件引入一份全局 CSS，打包后两页共用一个文件。
+
+后来，[文章页](../examples/layout/a.js)加了侧栏、作者信息和反馈入口。
 
 ```jsx
 import Header from "./Header"
-import Sidebar from "./Sidebar"
+import Sidebar from "./Sidebar"   // 新增
+import Title from "./Title"
+import Author from "./Author"     // 新增
+import Content from "./Content"
+import Feedback from "./Feedback" // 新增
 import Footer from "./Footer"
 ```
 
-[关于页](../examples/layout/b.js)也用页头和页脚，但没有侧栏。两页能把页头和页脚的样式合成一个公共文件吗？
+重新构建后，文章页要请求 7 份 CSS。更意外的是，**[关于页](../examples/layout/b.js)一行代码没改，CSS 请求也从 1 次变成了 4 次。**
+
+### 为什么共享样式不能继续放在一起？
+
+把两页的导入顺序对齐，看看新增的三个组件插在了哪里。
 
 ```text
-文章页    Header → Sidebar → Footer
-关于页    Header → Footer
+文章页    页头 → 侧栏 → 标题 → 作者 → 正文 → 反馈 → 页脚
+关于页    页头 ───────→ 标题 ───────→ 正文 ───────→ 页脚
 ```
 
-对比文章页的 [strict](http://127.0.0.1:8088/layout/?page=a) 和 [loose](http://127.0.0.1:8088/layout-loose/?page=a)。两边都启用 CssChunkingPlugin，只改一个选项。
+这个站点启用了 CssChunkingPlugin 的**严格模式（strict）**。插件要保留每个页面原本导入的 CSS 在对应异步 chunk 里的相对顺序。
 
 ```js
-new CssChunkingPlugin({ strict: true })  // strict
-new CssChunkingPlugin({ strict: false }) // loose，默认值
+new CssChunkingPlugin({ strict: true })
 ```
+
+先看页头和标题。如果把它们放进同一个文件，文章页就没法把侧栏插在中间。把侧栏也打进去，又会让关于页加载它没导入的全局样式。
+
+作者和反馈也占据了两个共享组件之间的位置。为了让文章页能在三个位置插入自己的样式，插件只好把四份共享样式分开输出。[关于页](http://127.0.0.1:8088/layout/?page=b)也就得逐个请求这四个文件。
+
+### 如果组件之间没有样式覆盖呢？
+
+文章页先导入侧栏再导入标题，只是因为页面这样布局。侧栏的绿色文字和标题的蓝色文字各自作用在不同元素上。即使把标题样式提前，显示效果也一样。
+
+CssChunkingPlugin 的**默认模式（loose）**允许放宽这类顺序。它根据各个原始 chunk 的导入记录推断依赖。
+
+```js
+new CssChunkingPlugin() // 等同于 { strict: false }
+```
+
+它的假设是，**如果标题样式依赖侧栏样式，那么每个用到标题的原始 chunk 都应该先导入侧栏。** 关于页有标题，却没有侧栏。于是插件推断，文章页也可以把标题样式提前，接到页头后面。
+
+同理，正文和页脚也可以提前。四份共享样式重新合成了[一个文件](../results/css/layout-loose/on/879.css)。
+
+```text
+关于页    [页头 · 标题 · 正文 · 页脚]
+文章页    [页头 · 标题 · 正文 · 页脚] → [侧栏] → [作者] → [反馈]
+```
+
+对比[关于页](http://127.0.0.1:8088/layout-loose/?page=b)和[文章页](http://127.0.0.1:8088/layout-loose/?page=a)。关于页从 4 次请求降到 1 次，文章页从 7 次降到 4 次。
+
+**顺序和下载范围是两个问题。** 这里全是全局样式，两种模式都让关于页只加载它导入的四份样式。上一章的配色用了 CSS Modules，即使开启严格模式，特卖页也会下载报名页的局部配色。
 
 <!-- layout-demo -->
 
-### strict 保留了什么顺序？
-
-关于页的 `Header` 和 `Footer` 紧挨着，文章页却在中间插入了 `Sidebar`。一旦把页头和页脚合成一个文件，文章页就没法把侧栏样式插在中间了。把侧栏也打进去，又会让关于页加载它没导入的全局样式。
-
-所以 `strict` 把三份样式分开，文章页请求 3 份 CSS，关于页请求 2 份。
-
-### loose 凭什么把 Footer 提前？
-
-`loose` 假设，**如果 Footer 依赖 Sidebar，那么每个包含 Footer 的原始 chunk 里，都应该先出现 Sidebar。**
-
-关于页有 `Footer`，却没有 `Sidebar`。于是插件推断，两者在文章页上的先后顺序也可以放宽。它沿着关于页的导入顺序，把 `Footer` 接到 `Header` 后面。
-
-```text
-             strict                         loose
-文章页    [Header] → [Sidebar] → [Footer]    [Header · Footer] → [Sidebar]
-关于页    [Header] → [Footer]                [Header · Footer]
-```
-
-两页各少发一次请求，没有多下载任何规则。侧栏和页脚分别给不同元素设置文字颜色，调换顺序也不影响显示。
-
 ### 什么时候这个假设会失效？
 
-在文章页勾选「让页脚也使用 `.sidebar`」。只给页脚加一个类，保持导入和产物不变。
+切到文章页，勾选「让页脚也使用 `.sidebar`」。只给页脚加一个类，导入顺序和构建产物都不变。
 
 ```css
 /* sidebar.css */ .sidebar { color: #047857; } /* 绿 */
 /* footer.css  */ .footer  { color: #64748b; } /* 灰 */
 ```
 
-现在两条规则都匹配页脚。[`strict` 下](http://127.0.0.1:8088/layout/?page=a&overlap=1)最后匹配的是 `.footer`，页脚仍是灰色。[`loose` 下](http://127.0.0.1:8088/layout-loose/?page=a&overlap=1)最后匹配的是 `.sidebar`，页脚变绿。
+现在两条规则都匹配页脚。[严格模式](http://127.0.0.1:8088/layout/?page=a&overlap=1)保留了侧栏在前、页脚在后的顺序，页脚仍是灰色。[默认模式](http://127.0.0.1:8088/layout-loose/?page=a&overlap=1)把页脚提前到了共享文件里，后面的侧栏样式让页脚变绿。
 
-**Footer 可以单独使用。它和 Sidebar 一起出现时，样式顺序仍然可能很重要。**
-
-[项目 03](../examples/03-mixed) 的报名按钮也同时匹配配色和禁用态。对比 [strict](http://127.0.0.1:8088/mixed/?page=b) 和 [loose](http://127.0.0.1:8088/mixed-loose/?page=b)，看看「名额已满」的颜色。
+**关于页能单独使用页脚，无法证明文章页上页脚和侧栏的样式可以交换。** 如果组件依赖这样的覆盖顺序，开启严格模式可以保留它。
 
 ### 相反的顺序无法写进同一份共享文件
 
