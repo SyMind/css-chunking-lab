@@ -4,7 +4,21 @@
 
 [第一篇《为什么 CSS 需要单独的分包算法？》](docs/part-01.md) · [交互文档](docs/index.html) · [示例源码](examples/rspack) · [CSS 产物](results/css) · [Chrome 实测记录](results/rspack-results.json)
 
-下载或克隆仓库后，用浏览器直接打开 `docs/index.html` 即可操作实验。第 2 节可以改变文件分组，第 4 节可以切换 CSS Modules 和 `strict`。两栏使用实际生成的 CSS，展开面板能查看选择器和按钮类名。
+## 现场演示
+
+使用 Node.js 22 或更高版本。在仓库根目录运行以下命令。
+
+```sh
+npm ci --ignore-scripts
+npm run demo
+```
+
+已用 pnpm 安装依赖时，直接运行 `pnpm dev`。打开终端显示的本地地址。演示服务只监听本机，默认端口为 4173。可用 `PORT=4174 npm run demo` 更换端口。
+
+- **现场讲解**　点「全屏」，按左右方向键切换构建。前四步依次看默认分包、全部合并、只抽公共包和开启插件。第 5 到 7 步比较局部类名、混合配色和 strict。
+- **查看产物**　两栏分别加载 Rspack 输出的 `a.html` 和 `b.html`。点文件名展开 CSS，点「单独打开」可以用浏览器开发者工具检查该页面的网络请求和样式表。
+- **离线演示**　提前运行一次 `npm run build`，然后直接打开 [docs/demo.html](docs/demo.html)。保留同级仓库中的 `out/` 目录。修改示例后请重新构建。
+- **配合文档**　[docs/index.html](docs/index.html) 自带快照，单独打开即可阅读。启动演示或完成构建后，文档顶部和实验下方的链接会打开相应的真实产物。手动交换文件只在文档中推演。
 
 ## 从两个独立入口开始
 

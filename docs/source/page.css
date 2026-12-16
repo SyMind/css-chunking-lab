@@ -359,8 +359,14 @@ h4 {
   }
 }
 @media (max-width: 700px) {
-  header span {
-    display: none;
+  header {
+    gap: 12px;
+  }
+  header a:last-child {
+    flex-shrink: 0;
+  }
+  header a:last-child b {
+    font-size: 14px;
   }
   body {
     font-size: 16px;
@@ -452,4 +458,11 @@ h4 {
   .lab {
     display: none;
   }
+}
+
+.open-demo {
+  display: inline-block;
+  font-weight: 650;
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }

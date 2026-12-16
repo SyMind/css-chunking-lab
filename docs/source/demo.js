@@ -104,7 +104,15 @@ function draw(id, scenario, mode, tip) {
         throw Error("颜色与记录不一致");
     });
   }
-  section.querySelector(".detail").textContent = tip;
+  const detail = section.querySelector(".detail");
+  detail.textContent = tip;
+  if (!reverse) {
+    const demo = make("a", "open-demo", "打开这组 Rspack 产物 ↗");
+    demo.href = "demo.html#" + scenario + "/" + mode;
+    demo.target = "_blank";
+    demo.rel = "noopener";
+    detail.append(" ", demo);
+  }
 }
 const tips = {
   off: "各页一份完整样式。显示正确，基础和禁用态各输出两次。",

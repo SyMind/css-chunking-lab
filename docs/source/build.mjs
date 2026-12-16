@@ -47,7 +47,7 @@ for (const run of runs) {
 }
 const out = `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>为什么 CSS 需要单独的分包算法？ · CssChunkingPlugin 设计 01</title><style>${read("page.css")}</style></head>
-<body id="top"><header><a href="#top"><b>Rspack</b>　/　CssChunkingPlugin 设计</a><span>第一篇　·　问题与约束</span></header>
+<body id="top"><header><a href="#top"><b>Rspack</b>　/　CssChunkingPlugin 设计</a><a href="demo.html" target="_blank" rel="noopener"><b>打开 Rspack 演示 ↗</b></a></header>
 <main><aside><nav aria-label="目录"><p>本文目录</p>${toc}<a href="#code"><span>↳</span>实验与源码</a></nav></aside>
 <article><div class="intro">CSS CHUNKING　 /　 01</div><h1>为什么 CSS 需要<br>单独的分包算法？</h1>${body}<footer><a href="#top">↑　回到开头</a></footer></article></main>
 <script>const observed = ${JSON.stringify(runs)};

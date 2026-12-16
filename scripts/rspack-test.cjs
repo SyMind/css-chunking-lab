@@ -3,21 +3,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { pathToFileURL } = require("node:url");
 const { chromium } = require("playwright-core");
-const { rspack } = require("@rspack/core");
-const configs = require("../examples/rspack/rspack.config.cjs");
-
-function build(config) {
-  return new Promise((resolve, reject) => {
-    rspack(config, (err, stats) => {
-      if (err) return reject(err);
-      if (stats.hasErrors())
-        return reject(Error(stats.toString({ all: false, errors: true })));
-      if (stats.hasWarnings())
-        console.warn(stats.toString({ all: false, warnings: true }));
-      resolve(stats.toJson({ all: false, assets: true }));
-    });
-  });
-}
+const { buildAll } = require("./build.cjs");
 
 // Each HTML gets a fresh browser context. No scripts append or reorder links.
 async function openPage(browser, dir, id) {
@@ -48,6 +34,7 @@ async function openPage(browser, dir, id) {
 }
 
 async function main() {
+  const builds = await buildAll();
   const browser = await chromium.launch({ channel: "chrome" });
   const report = {
     rspack: require("@rspack/core/package.json").version,
@@ -55,8 +42,7 @@ async function main() {
     runs: [],
   };
   try {
-    for (const config of configs) {
-      const stats = await build(config);
+    for (const { config, stats } of builds) {
       const [scenario, mode] = config.name.split("/");
       const dir = config.output.path;
       const assets = {};

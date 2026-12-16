@@ -360,8 +360,14 @@ h4 {
   }
 }
 @media (max-width: 700px) {
-  header span {
-    display: none;
+  header {
+    gap: 12px;
+  }
+  header a:last-child {
+    flex-shrink: 0;
+  }
+  header a:last-child b {
+    font-size: 14px;
   }
   body {
     font-size: 16px;
@@ -454,8 +460,15 @@ h4 {
     display: none;
   }
 }
+
+.open-demo {
+  display: inline-block;
+  font-weight: 650;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
 </style></head>
-<body id="top"><header><a href="#top"><b>Rspack</b>　/　CssChunkingPlugin 设计</a><span>第一篇　·　问题与约束</span></header>
+<body id="top"><header><a href="#top"><b>Rspack</b>　/　CssChunkingPlugin 设计</a><a href="demo.html" target="_blank" rel="noopener"><b>打开 Rspack 演示 ↗</b></a></header>
 <main><aside><nav aria-label="目录"><p>本文目录</p><a href="#s1"><span>01</span>两个独立页面</a><a href="#s2"><span>02</span>两种错误的合并</a><a href="#s3"><span>03</span>插件怎样保留顺序</a><a href="#s4"><span>04</span>换成 CSS Modules</a><a href="#s5"><span>05</span>怎样验收分包结果</a><a href="#code"><span>↳</span>实验与源码</a></nav></aside>
 <article><div class="intro">CSS CHUNKING　 /　 01</div><h1>为什么 CSS 需要<br>单独的分包算法？</h1>
 <p>特卖页的「立即购买」是绿色，报名页的「立即报名」是紫色。商品售罄、名额已满时，两个按钮都要变灰。现在想让两个页面共享按钮的 CSS，哪些规则可以放进同一个文件？</p>
@@ -824,7 +837,15 @@ function draw(id, scenario, mode, tip) {
         throw Error("颜色与记录不一致");
     });
   }
-  section.querySelector(".detail").textContent = tip;
+  const detail = section.querySelector(".detail");
+  detail.textContent = tip;
+  if (!reverse) {
+    const demo = make("a", "open-demo", "打开这组 Rspack 产物 ↗");
+    demo.href = "demo.html#" + scenario + "/" + mode;
+    demo.target = "_blank";
+    demo.rel = "noopener";
+    detail.append(" ", demo);
+  }
 }
 const tips = {
   off: "各页一份完整样式。显示正确，基础和禁用态各输出两次。",

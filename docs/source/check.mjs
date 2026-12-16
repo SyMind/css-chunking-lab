@@ -23,6 +23,13 @@ try {
     assert(status.targets && status.headings === 5);
     async function checkPair(section, scenario, mode) {
       const reverse = mode === "reverse";
+      const href = await p
+        .locator("#" + section + " .open-demo")
+        .evaluateAll((links) => links.map((a) => a.getAttribute("href")));
+      assert.deepEqual(
+        href,
+        reverse ? [] : ["demo.html#" + scenario + "/" + mode],
+      );
       const run = runs.find(
         (r) =>
           r.scenario === scenario && r.mode === (reverse ? "common" : mode),

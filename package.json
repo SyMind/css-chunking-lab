@@ -5,11 +5,15 @@
     "node": ">=22"
   },
   "scripts": {
+    "dev": "node scripts/serve.cjs",
+    "demo": "node scripts/serve.cjs",
+    "build": "node scripts/build.cjs",
     "docs": "node docs/source/build.mjs",
-    "check:docs": "node docs/source/check.mjs",
-    "test": "node scripts/verify.cjs && npm run check:docs",
+    "check:docs": "node docs/source/check.mjs && node docs/source/check-demo.mjs",
+    "test": "npm run build && npm run check",
     "lab:rspack": "node scripts/rspack-test.cjs",
-    "reproduce": "npm run lab:rspack && npm run docs && npm test"
+    "reproduce": "npm run lab:rspack && npm run docs && npm run check",
+    "check": "node scripts/verify.cjs && npm run check:docs"
   },
   "dependencies": {
     "@rspack/core": "2.3.7",

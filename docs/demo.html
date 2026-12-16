@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Rspack CSS 分包 · 现场演示</title>
+    <link rel="stylesheet" href="source/presenter.css" />
+    <script defer src="../out/demo-data.js"></script>
+    <script defer src="source/presenter.js"></script>
+  </head>
+  <body>
+    <header>
+      <div><b>Rspack</b>　/　CSS 分包实验</div>
+      <a href="index.html" target="_blank" rel="noopener">打开讲解文档 ↗</a>
+    </header>
+    <main>
+      <p id="missing">
+        首次使用请在仓库根目录运行
+        <code>npm run build</code>，再刷新本页。也可以用
+        <code>pnpm dev</code> 启动本地演示。
+      </p>
+      <div id="stage" hidden>
+        <nav aria-label="演示控制">
+          <div class="switch">
+            <button id="prev" aria-label="上一步">←</button>
+            <span id="step"></span>
+            <button id="next" aria-label="下一步">→</button>
+          </div>
+          <select aria-label="选择构建配置" id="cases"></select>
+          <button id="full">全屏</button>
+        </nav>
+        <section aria-live="polite">
+          <h1></h1>
+          <p id="hint"></p>
+        </section>
+        <div class="views"></div>
+        <footer>
+          <div id="stats"></div>
+          <span>按 ← → 切换配置，点击文件名查看 CSS</span>
+        </footer>
+      </div>
+    </main>
+    <template id="view">
+      <article>
+        <div class="bar">
+          <code></code><a target="_blank" rel="noopener">单独打开 ↗</a>
+        </div>
+        <iframe></iframe>
+        <div class="order"></div>
+        <div class="files"></div>
+        <pre hidden></pre>
+      </article>
+    </template>
+  </body>
+</html>
