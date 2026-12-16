@@ -2,6 +2,10 @@
 
 四个 Rspack 项目，每个项目有自己的 `a.js`、`b.js`、CSS 和 `rspack.config.cjs`。打开的就是入口生成的 HTML。切换配置时，浏览器加载另一份文档，可以直接在 DevTools 里对比请求和规则顺序。
 
+[阅读《为什么 CSS 需要单独的分包算法？》](docs/part-01.md) · [打开交互版源码](docs/index.html)
+
+讲解时先对比特卖页抽公共包前后的 CSS，再用模块工厂和缓存解释为什么 JS 可以分开安排加载与执行。接着从两个入口的导入顺序推导 CSS 分组，最后用混合配色、相反顺序和同文档切页说明边界。
+
 ## 启动
 
 使用 Node.js 22 或更高版本。在仓库根目录运行以下命令。
@@ -63,5 +67,3 @@ pnpm dev
 - `pnpm build` 执行 `rspack build`。生产产物位于 `out/<项目>/<策略>/`，可以直接打开 `a.html` 或 `b.html`。生产模式和开发模式的文件名不同。
 - `npm run reproduce` 用 Google Chrome 采集 17 组生产构建、34 次独立加载的结果，更新 [CSS 产物](results/css)、[浏览器记录](results/rspack-results.json) 和 [交互文档](docs/index.html)。
 - 根目录 `pnpm dev` 运行期间，在另一终端执行 `npm run check:dev`，逐页核对开发模式的背景色、类名、样式表顺序和文件内容。
-
-[阅读设计第一篇《为什么 CSS 需要单独的分包算法？》](docs/part-01.md)

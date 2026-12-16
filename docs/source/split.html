@@ -1,12 +1,15 @@
 <section class="lab" id="split" aria-label="比较独立入口的分包">
   <div class="kicker">实验 01　/　同一份源码，改变文件分组</div>
-  <p>每个方框是一份 CSS。先看「立即购买」，再看两个灰色禁用按钮。</p>
+  <p>
+    每个方框代表一份
+    CSS。先看「已售罄」和「名额已满」，切换分组，看哪一份文件排在最后。
+  </p>
   <div class="controls" role="group" aria-label="选择分包方式">
-    <button data-order="off">关闭插件</button>
-    <button data-order="all">全部合并</button>
+    <button data-order="off">默认 SplitChunks</button>
     <button data-order="common">只抽公共包</button>
     <button data-order="reverse">交换公共包位置</button>
-    <button data-order="on">开启插件</button>
+    <button data-order="on">开启 CssChunkingPlugin</button>
+    <button data-order="all">全部合并</button>
   </div>
   <div aria-live="polite">
     <div class="twins"></div>

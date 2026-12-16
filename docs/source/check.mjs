@@ -20,7 +20,24 @@ try {
     }));
     console.log(status, errors);
     assert.equal(status.width, width);
-    assert(status.targets && status.headings === 5);
+    assert(status.targets && status.headings === 4);
+    const log = p.locator("#call-log");
+    assert.equal(await log.textContent(), "空");
+    for (const [index, expected] of [
+      "base",
+      "base → sale",
+      "base → sale",
+      "base → sale → disabled",
+    ].entries()) {
+      await p.click("#run-call");
+      assert.equal(await log.textContent(), expected);
+      if (index === 2)
+        assert.match(await p.locator("#call-result").textContent(), /命中缓存/);
+    }
+    assert.equal(await p.locator("#run-call").isDisabled(), true);
+    await p.click("#reset-calls");
+    assert.equal(await log.textContent(), "空");
+    assert.equal(await p.locator("#run-call").isEnabled(), true);
     async function checkPair(section, scenario, mode) {
       const reverse = mode === "reverse";
       const href = await p

@@ -3,11 +3,10 @@ import fs from "node:fs";
 const read = (f) => fs.readFileSync(new URL(f, import.meta.url), "utf8");
 const md = read("../part-01.md");
 const nav = [
-  "两个独立页面",
-  "两种错误的合并",
-  "插件怎样保留顺序",
-  "换成 CSS Modules",
-  "怎样验收分包结果",
+  "禁用按钮为什么变绿",
+  "JS 如何控制执行顺序",
+  "从导入顺序推导分组",
+  "分包能解决到哪一步",
 ];
 let idx = 0;
 const body = marked
@@ -21,9 +20,10 @@ const body = marked
   .replaceAll("<table>", '<div class="table"><table>')
   .replaceAll("</table>", "</table></div>")
   .replace("<!-- split-demo -->", () => read("split.html"))
+  .replace("<!-- runtime-demo -->", () => read("runtime.html"))
   .replace("<!-- scope-demo -->", () => read("scope.html"))
   .replace("<h3>实验与源码</h3>", '<h3 id="code">实验与源码</h3>');
-if (idx !== 5) throw Error("unexpected heading count");
+if (idx !== nav.length) throw Error("unexpected heading count");
 const toc = nav
   .map(
     (label, i) =>

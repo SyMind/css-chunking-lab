@@ -467,125 +467,51 @@ h4 {
   text-decoration: underline;
   text-underline-offset: 3px;
 }
+.factory {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 0;
+  border-top: 1px solid var(--line);
+  font-size: 14px;
+}
+#run-call {
+  background: var(--teal);
+  color: white;
+}
+#run-call:disabled {
+  background: var(--dim);
+  cursor: default;
+}
+#call-result {
+  margin: 8px 0;
+  font-weight: 600;
+}
 </style></head>
 <body id="top"><header><a href="#top"><b>Rspack</b>　/　CssChunkingPlugin 设计</a><a href="http://127.0.0.1:8080/global/off/a.html" target="_blank" rel="noopener"><b>打开 rspack dev ↗</b></a></header>
-<main><aside><nav aria-label="目录"><p>本文目录</p><a href="#s1"><span>01</span>两个独立页面</a><a href="#s2"><span>02</span>两种错误的合并</a><a href="#s3"><span>03</span>插件怎样保留顺序</a><a href="#s4"><span>04</span>换成 CSS Modules</a><a href="#s5"><span>05</span>怎样验收分包结果</a><a href="#code"><span>↳</span>实验与源码</a></nav></aside>
+<main><aside><nav aria-label="目录"><p>本文目录</p><a href="#s1"><span>01</span>禁用按钮为什么变绿</a><a href="#s2"><span>02</span>JS 如何控制执行顺序</a><a href="#s3"><span>03</span>从导入顺序推导分组</a><a href="#s4"><span>04</span>分包能解决到哪一步</a><a href="#code"><span>↳</span>实验与源码</a></nav></aside>
 <article><div class="intro">CSS CHUNKING　 /　 01</div><h1>为什么 CSS 需要<br>单独的分包算法？</h1>
-<p>特卖页的「立即购买」是绿色，报名页的「立即报名」是紫色。商品售罄、名额已满时，两个按钮都要变灰。现在想让两个页面共享按钮的 CSS，哪些规则可以放进同一个文件？</p>
-<p>我们只用 Rspack 构建两个独立的 HTML。每次都在全新的浏览器环境里打开其中一页。即使另一个页面从未打开过，分包方式也可能改变眼前的颜色。</p>
-<p>想跟着操作，可以在仓库根目录安装依赖后运行 <code>pnpm dev</code>，打开 <a href="http://127.0.0.1:8080/global/off/a.html">Page A</a> 和 <a href="http://127.0.0.1:8080/global/off/b.html">Page B</a>。每个链接都直接加载独立的 Rspack 入口。文中数字文件名来自生产构建，开发模式下文件名会包含模块名。</p>
-<h2 id="s1"><small>01</small>两个页面共用一个按钮</h2>
-<p>组件库提供一个 <code>Button</code>。它有自己的基础样式，同时允许调用方通过 <code>className</code> 传入页面配色和禁用态。这种写法很常见，最后生效的颜色取决于同一个按钮上匹配的几条规则。</p>
-<p>先看两个入口。A 和 B 的导入只差中间那一行。下方省略把按钮插入文档的代码。</p>
-<pre><code class="language-js">// a.js · 特卖页
-import { Button } from &quot;./Button.js&quot;  // 内部导入 base.module.css
-import &quot;./sale.css&quot;
-import { disabled } from &quot;./disabled.module.css&quot;
-
-Button(&quot;立即购买&quot;, &quot;action&quot;)
-Button(&quot;已售罄&quot;, &quot;action &quot; + disabled, true)
-</code></pre>
-<pre><code class="language-js">// b.js · 报名页
-import { Button } from &quot;./Button.js&quot;
-import &quot;./signup.css&quot;
-import { disabled } from &quot;./disabled.module.css&quot;
-
-Button(&quot;立即报名&quot;, &quot;action&quot;)
-Button(&quot;名额已满&quot;, &quot;action &quot; + disabled, true)
-</code></pre>
-<p>把生成的 CSS 摊开，只看背景色。基础和禁用态来自 CSS Modules，本例把生成的局部类名设成易读的 <code>ui_*</code>。两个页面的配色各自使用同一个全局类名 <code>.action</code>。</p>
-<pre><code class="language-css">/* base.module.css      */ .ui_base     { background-color: #1e40af; } /* 蓝 */
-/* sale.css             */ .action      { background-color: #047857; } /* 绿 */
-/* signup.css           */ .action      { background-color: #7c3aed; } /* 紫 */
-/* disabled.module.css  */ .ui_disabled { background-color: #64748b; } /* 灰 */
-</code></pre>
-<p>A 中的两个按钮最终长这样。</p>
-<pre><code class="language-html">&lt;button class=&quot;ui_base action&quot;&gt;立即购买&lt;/button&gt;
-&lt;button class=&quot;ui_base action ui_disabled&quot; disabled&gt;已售罄&lt;/button&gt;
-</code></pre>
-<p>这几条声明的来源、重要性、层叠层和选择器优先级相同，最后匹配的背景色胜出。读的时候，先按 HTML 中样式表的顺序展开文件，再沿着文件从上往下读。调换 <code>class</code> 属性里的单词顺序不会改变结果。</p>
-<div class="table"><table>
-<thead>
-<tr>
-<th>独立打开</th>
-<th>可用按钮</th>
-<th>禁用按钮</th>
-</tr>
-</thead>
-<tbody><tr>
-<td>A · 特卖</td>
-<td>基础蓝 → <strong>特卖绿</strong></td>
-<td>基础蓝 → 特卖绿 → <strong>灰</strong></td>
-</tr>
-<tr>
-<td>B · 报名</td>
-<td>基础蓝 → <strong>报名紫</strong></td>
-<td>基础蓝 → 报名紫 → <strong>灰</strong></td>
-</tr>
-</tbody></table></div>
-<p>如果只有「基础 → 页面配色」，抽出基础样式放在最前面就够了。加上两页共享的禁用态后，一页独有的规则必须插到两段公共样式中间。这才是本例的难点。</p>
-<h2 id="s2"><small>02</small>两种看似合理的分包，分别错在哪？</h2>
-<p>先关闭插件，使用默认 SplitChunks。这个小例子中，Rspack 生成两份完整的 CSS。一个方框表示一份文件。</p>
-<pre><code class="language-text">a.html    [ 基础 · 特卖 · 禁用 ]
-b.html    [ 基础 · 报名 · 禁用 ]
-</code></pre>
-<p>两页都正确，代价是基础和禁用态各出现了两次。我们试两种常见的去重办法。下面两组都手动配置了 SplitChunks，区别在于哪些模块被抽走。</p>
-<h3>办法一，把所有 CSS 合成一份</h3>
-<p>用一个固定名字的缓存组收集所有 CSS，两个 HTML 都只引用 <code>all.css</code>。</p>
-<pre><code class="language-js">// optimization.splitChunks.cacheGroups 中的自定义分组
-css: {
-  test: /\.css$/,
-  chunks: &quot;all&quot;,
-  name: &quot;all&quot;,
-  minChunks: 1,
-  enforce: true,
-}
-</code></pre>
-<pre><code class="language-text">a.html ─┐
-        ├── [ 基础 · 特卖 · 报名 · 禁用 ]
-b.html ─┘
-</code></pre>
-<p>只打开 A。购买按钮同时匹配两条 <code>.action</code>，后面的紫色覆盖了绿色。<strong>A 根本没导入报名样式，却加载了 B 的全局规则。</strong> 如果交换这两条规则，错误就会转移到 B。第一条约束是控制每页能加载哪些规则。</p>
-<h3>办法二，只把两页都用到的 CSS 抽出来</h3>
-<p>把缓存组改为 <code>name: &quot;common&quot;</code> 和 <code>minChunks: 2</code>，只把基础和禁用态抽进 <code>common.css</code>。两个页面的配色终于隔离了。</p>
-<pre><code class="language-text">a.html    [ 基础 · 禁用 ] → [ 特卖 ]
-b.html    [ 基础 · 禁用 ] → [ 报名 ]
-</code></pre>
-<p>现在只看 A 的「已售罄」。它先变灰，接着又被特卖绿覆盖。按钮在功能上仍然禁用，外观却和「立即购买」一样。</p>
-<p>试着把公共文件移到最后，能解决吗？</p>
-<div class="table"><table>
-<thead>
-<tr>
-<th>A 的文件顺序</th>
-<th>可用按钮</th>
-<th>禁用按钮</th>
-</tr>
-</thead>
-<tbody><tr>
-<td>公共 → 特卖，实际构建</td>
-<td>绿 ✓</td>
-<td>绿 ✗</td>
-</tr>
-<tr>
-<td>特卖 → 公共，手动交换</td>
-<td>蓝 ✗</td>
-<td>灰 ✓</td>
-</tr>
-<tr>
-<td>基础 → 特卖 → 禁用</td>
-<td>绿 ✓</td>
-<td>灰 ✓</td>
-</tr>
-</tbody></table></div>
+<p>特卖页上，「立即购买」是绿色，「已售罄」是灰色。为了让两个页面复用按钮样式，我们把共享的 CSS 抽到了一个公共包。刷新特卖页，两个按钮都变绿了。</p>
+<h2 id="s1"><small>01</small>从一个变绿的禁用按钮看分包产物</h2>
+<p>在仓库根目录运行 <code>pnpm install</code> 和 <code>pnpm dev</code>。依次打开下面三份 <strong>Page A</strong>，点页面底部的文件名查看 CSS。每次都会加载独立的 HTML，不需要先访问另一个页面。</p>
+<ol>
+<li><a href="http://127.0.0.1:8080/global/off/a.html">默认 SplitChunks</a> 只引用 <code>a.css</code>。记住两个按钮的颜色。</li>
+<li><a href="http://127.0.0.1:8080/global/common/a.html">SplitChunks 强制抽公共包</a> 先引用 <code>common.css</code>，再引用 <code>a.css</code>。「已售罄」仍然无法点击，背景却成了绿色。</li>
+<li><a href="http://127.0.0.1:8080/global/on/a.html">开启 CssChunkingPlugin</a> 引用了三份 CSS。「已售罄」恢复灰色。多出来的那个文件，给哪条规则留出了位置？</li>
+</ol>
 <section class="lab" id="split" aria-label="比较独立入口的分包">
   <div class="kicker">实验 01　/　同一份源码，改变文件分组</div>
-  <p>每个方框是一份 CSS。先看「立即购买」，再看两个灰色禁用按钮。</p>
+  <p>
+    每个方框代表一份
+    CSS。先看「已售罄」和「名额已满」，切换分组，看哪一份文件排在最后。
+  </p>
   <div class="controls" role="group" aria-label="选择分包方式">
-    <button data-order="off">关闭插件</button>
-    <button data-order="all">全部合并</button>
+    <button data-order="off">默认 SplitChunks</button>
     <button data-order="common">只抽公共包</button>
     <button data-order="reverse">交换公共包位置</button>
-    <button data-order="on">开启插件</button>
+    <button data-order="on">开启 CssChunkingPlugin</button>
+    <button data-order="all">全部合并</button>
   </div>
   <div aria-live="polite">
     <div class="twins"></div>
@@ -597,64 +523,273 @@ b.html    [ 基础 · 禁用 ] → [ 报名 ]
 </section>
 
 
-<p><strong>一旦把基础和禁用态封进同一份文件，就没有位置留给特卖绿了。</strong> 第二条约束是保留每个入口需要的规则顺序。</p>
-<p>通用 SplitChunks 可以按使用次数找出共享模块。典型的 JS 分包中，一个公共文件可以注册多个模块工厂，运行时仍能先执行其中一个，再执行页面模块，最后执行另一个。CSS 文件里的规则按顺序参与层叠，浏览器没法把另一份样式表插到文件中间。手工给基础和禁用态分别配缓存组也能解决这个小例子。入口和组件多起来后，就需要算法自动寻找这些必须保留的位置。</p>
-<h2 id="s3"><small>03</small>只打开 CssChunkingPlugin，会改变什么？</h2>
-<p>回到默认 SplitChunks，移除前面的强制抽取配置。两次生产构建只相差一个插件。</p>
-<pre><code class="language-diff"> plugins: [
-   // 两个 HtmlRspackPlugin 分别生成 a.html 和 b.html
-+  new rspack.experiments.CssChunkingPlugin(),
- ]
+<h3>先把两页的 CSS 展开</h3>
+<p><a href="../examples/01-global/rspack.config.cjs">项目 01 的配置</a> 有两个入口。A 是特卖页，B 是报名页。它们共用按钮的基础样式和禁用态，各自提供一种页面配色。</p>
+<pre><code class="language-text">A    base.module.css → sale.css   → disabled.module.css
+B    base.module.css → signup.css → disabled.module.css
 </code></pre>
-<p>看这次构建实际生成的样式表。数字是本次的 chunk ID。</p>
-<pre><code class="language-text">             基础          页面配色         禁用
-a.html    358.css    →    830.css    →    425.css
-b.html    358.css    →    961.css    →    425.css
+<p>先看默认 SplitChunks 的产物。在这个小例子里，共享样式没有被抽走，两个页面各拿到一份完整的 CSS。打开 <a href="../results/css/global/off/a.css">a.css</a> 和 <a href="../results/css/global/off/b.css">b.css</a>，下面只保留决定背景色的声明。</p>
+<pre><code class="language-css">/* a.css */
+.ui_base     { background-color: #1e40af; } /* 基础蓝 */
+.action      { background-color: #047857; } /* 特卖绿 */
+.ui_disabled { background-color: #64748b; } /* 禁用灰 */
 </code></pre>
-<p>两个页面的开头和结尾分别指向同一份文件。中间各自引用一份配色，A 不会拿到报名紫，B 也不会拿到特卖绿。禁用态在两个页面里都排在最后。</p>
+<pre><code class="language-css">/* b.css */
+.ui_base     { background-color: #1e40af; } /* 基础蓝 */
+.action      { background-color: #7c3aed; } /* 报名紫 */
+.ui_disabled { background-color: #64748b; } /* 禁用灰 */
+</code></pre>
+<p>A 上的两个按钮只差一个样式类。</p>
+<pre><code class="language-html">&lt;button class=&quot;ui_base action&quot;&gt;立即购买&lt;/button&gt;
+&lt;button class=&quot;ui_base action ui_disabled&quot; disabled&gt;已售罄&lt;/button&gt;
+</code></pre>
+<p>这几条规则都是普通的单类选择器，优先级相同，也没有 <code>!important</code> 或层叠层等其他差异。按文档中样式表的位置和文件内的顺序展开规则，<strong>最后一条匹配的声明生效</strong>。因此购买按钮先蓝后绿，禁用按钮还会再变灰。交换 HTML 里的类名顺序不会改变结果。</p>
+<h3>抽走了两段重复代码，也拿走了中间的位置</h3>
+<p>在两份产物里，第一条和最后一条完全相同。于是我们给 SplitChunks 手动配置一个缓存组，把两个入口都使用的 CSS 收进 <code>common.css</code>。</p>
+<pre><code class="language-js">// examples/01-global/rspack.config.cjs 中的 common 配置
+css: {
+  test: /\.css$/,
+  chunks: &quot;all&quot;,
+  minChunks: 2,
+  name: &quot;common&quot;,
+  enforce: true,
+}
+</code></pre>
+<p>此时 A 的 HTML 和 CSS 可以连起来读。注意同名的 <a href="../results/css/global/common/a.css">a.css</a> 只剩下特卖绿，另外两条规则进了 <a href="../results/css/global/common/common.css">common.css</a>。</p>
+<pre><code class="language-html">&lt;link href=&quot;./common.css&quot; rel=&quot;stylesheet&quot;&gt;
+&lt;link href=&quot;./a.css&quot; rel=&quot;stylesheet&quot;&gt;
+</code></pre>
+<pre><code class="language-css">/* common.css */
+.ui_base     { background-color: #1e40af; } /* 蓝 */
+.ui_disabled { background-color: #64748b; } /* 灰 */
+
+/* a.css */
+.action      { background-color: #047857; } /* 绿 */
+</code></pre>
+<p>「已售罄」同时匹配这三条规则。它原本按蓝、绿、灰的顺序取色，现在变成了蓝、灰、绿。<strong>没有丢失任何声明，改变的只有顺序。</strong></p>
+<p>把两个 <code>&lt;link&gt;</code> 交换一下呢？禁用灰回到了最后，但基础蓝也跑到了特卖绿之后。「立即购买」又变成了蓝色。</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>A 的文件顺序</th>
+<th>展开后的规则</th>
+<th>立即购买</th>
+<th>已售罄</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>公共包在前，实测</td>
+<td>蓝 → 灰 → 绿</td>
+<td>绿 ✓</td>
+<td>绿 ✗</td>
+</tr>
+<tr>
+<td>公共包在后，手动交换</td>
+<td>绿 → 蓝 → 灰</td>
+<td>蓝 ✗</td>
+<td>灰 ✓</td>
+</tr>
+<tr>
+<td>基础和禁用分开</td>
+<td>蓝 → 绿 → 灰</td>
+<td>绿 ✓</td>
+<td>灰 ✓</td>
+</tr>
+</tbody></table></div>
+<h3>开启插件后，公共样式仍然可以复用</h3>
+<p>移除强制抽取配置，回到默认 SplitChunks，再加上 <code>new CssChunkingPlugin()</code>。比较两份 HTML 引用的实际产物。方括号各代表一个文件，数字来自 Rspack 2.3.7 的生产构建。开发服务器用模块名命名，顺序相同。</p>
+<pre><code class="language-text">                共享             页面独有             共享
+a.html    [358.css 基础] → [830.css 特卖] → [425.css 禁用]
+b.html    [358.css 基础] → [961.css 报名] → [425.css 禁用]
+</code></pre>
+<p>插件把公共样式拆成了两份。现在两页都能在基础和禁用之间插入自己的配色。对比 <a href="http://127.0.0.1:8080/global/on/a.html">Page A</a> 和 <a href="http://127.0.0.1:8080/global/on/b.html">Page B</a>，只有中间的文件不同。</p>
 <div class="table"><table>
 <thead>
 <tr>
 <th>构建方式</th>
 <th>全部 CSS</th>
-<th>每页引用</th>
+<th>直达 A</th>
 <th>A 可用 / 禁用</th>
 <th>B 可用 / 禁用</th>
 </tr>
 </thead>
 <tbody><tr>
-<td>关闭插件，默认 SplitChunks</td>
+<td>默认 SplitChunks</td>
 <td>2 份 · 402 B</td>
-<td>1 份</td>
+<td>1 份 · 201 B</td>
 <td>绿 / 灰</td>
 <td>紫 / 灰</td>
 </tr>
 <tr>
-<td>强制全部合并</td>
-<td>1 份 · 241 B</td>
-<td>1 份</td>
-<td><strong>紫</strong> / 灰</td>
-<td>紫 / 灰</td>
-</tr>
-<tr>
-<td>强制只抽公共样式</td>
+<td>强制抽一个公共包</td>
 <td>3 份 · 241 B</td>
-<td>2 份</td>
+<td>2 份 · 201 B</td>
 <td>绿 / <strong>绿</strong></td>
 <td>紫 / <strong>紫</strong></td>
 </tr>
 <tr>
-<td>开启插件，默认 SplitChunks</td>
+<td>默认 SplitChunks 加插件</td>
 <td>4 份 · 241 B</td>
-<td>3 份</td>
+<td>3 份 · 201 B</td>
 <td>绿 / 灰</td>
 <td>紫 / 灰</td>
 </tr>
 </tbody></table></div>
-<p>这里能看到<strong>模块唯一性</strong>的具体收益。基础和禁用态只输出一次，少了 161 B 的重复产物。两个独立文档原本各自加载一份副本也能正确显示。去重的挑战在于让两页复用同一份规则，同时保留各自的顺序。</p>
-<p>只看首次打开 A，关闭插件是 201 B，开启后是 116 + 40 + 45 = 201 B。总产物变小了，单页字节没变，引用却从 1 份增加到 3 份。上表统计未压缩 CSS，不代表网络耗时。</p>
-<h2 id="s4"><small>04</small>如果页面配色改用 CSS Modules 呢？</h2>
-<p>很多应用会让共享组件接收页面传进来的局部类名。现在只改中间那条配色规则，保持按钮、背景色和导入位置不变。</p>
+<p>去掉重复的基础和禁用态，整个构建少了 161 B。首次打开 A 依旧需要同样的三段规则，字节数没变，样式表数量却从 1 增加到 3。这里比较的是未压缩 CSS 文件大小，无法据此判断加载速度。</p>
+<p>如果遇到这个问题的是 JavaScript，我们通常可以把两个共享模块放进同一个文件，让页面代码在它们之间执行。为什么 JS 做得到？</p>
+<h2 id="s2"><small>02</small>JS 有模块工厂和缓存，CSS 的顺序由谁控制？</h2>
+<p>先把三段样式换成三个会打印日志的 JS 模块。A 希望看到 <code>base → sale → disabled</code>。假设 SplitChunks 把 <code>base</code> 和 <code>disabled</code> 放进 <code>common.js</code>，把 <code>sale</code> 留在 <code>a.js</code>。</p>
+<h3>模块工厂把加载和执行分开</h3>
+<p>Rspack 可以把模块代码包装成函数。公共 chunk 加载后，会把这些函数交给运行时。这些函数叫 <strong>module factory</strong>。执行公共文件时会运行注册代码，函数体里的业务逻辑可以等到入口需要它时再执行。</p>
+<pre><code class="language-js">// 简化模型。用名字代替模块 ID，省略 chunk 加载协议。
+const factories = {
+  // common.js 提供两个工厂
+  base()     { console.log(&quot;base&quot;) },
+  disabled() { console.log(&quot;disabled&quot;) },
+
+  // a.js 提供一个工厂
+  sale()     { console.log(&quot;sale&quot;) },
+}
+</code></pre>
+<p>这时三个工厂都已就绪，还没有一条业务日志。入口可以先调用公共包里的 <code>base</code>，再调用本页的 <code>sale</code>，最后回到公共包调用 <code>disabled</code>。文件怎么分组和模块何时执行可以分开决定。三个模块的代码已经下载好了，这里的延迟执行不需要再发起网络请求。</p>
+<h3>缓存让第二次请求复用第一次的结果</h3>
+<p>函数本身可以反复调用。假如按钮组件和页面都依赖 <code>base</code>，谁来保证它只初始化一次？看运行时查缓存的位置。</p>
+<pre><code class="language-js">const cache = new Map()
+
+function load(id) {
+  if (cache.has(id)) return cache.get(id).exports
+
+  const module = { exports: {} }
+  cache.set(id, module)
+  factories[id](module, module.exports, load)
+  return module.exports
+}
+
+load(&quot;base&quot;)      // 执行，打印 base
+load(&quot;sale&quot;)      // 执行，打印 sale
+load(&quot;base&quot;)      // 同一个模块，命中缓存，没有新日志
+load(&quot;disabled&quot;)  // 执行，打印 disabled
+</code></pre>
+<section class="lab" id="runtime" aria-label="模块工厂与缓存的简化模型">
+  <div class="kicker">实验 02　/　四次调用，几次执行？</div>
+  <p>两个文件的工厂都已注册。按顺序调用，留意第二次请求 base 时的日志。</p>
+  <div class="twins">
+    <section class="panel">
+      <h4>common.js</h4>
+      <div class="factory">
+        <code>base</code><span data-factory="base"></span>
+      </div>
+      <div class="factory">
+        <code>disabled</code><span data-factory="disabled"></span>
+      </div>
+    </section>
+    <section class="panel">
+      <h4>a.js</h4>
+      <div class="factory">
+        <code>sale</code><span data-factory="sale"></span>
+      </div>
+    </section>
+  </div>
+  <div class="controls">
+    <button id="run-call">下一步</button>
+    <button id="reset-calls">重新开始</button>
+  </div>
+  <div aria-live="polite">
+    <div id="call-result"></div>
+    <div>执行日志　<code id="call-log"></code></div>
+  </div>
+  <small
+    >这里运行的是上面简化的 JS
+    模型。每个模块第一次执行时向日志写入自己的名字。</small
+  >
+</section>
+
+
+<p>工厂提供调用时机，入口和依赖关系决定调用顺序，缓存负责复用。这一结论限定在<strong>同一个运行时、同一个模块 ID、正常初始化</strong>的场景。两个独立 HTML 各自有自己的运行时。实际构建还可能把多个 JS 模块合并到同一个作用域里。</p>
+<h3>回到刚才的产物，JS 工厂究竟控制了什么？</h3>
+<p>打开项目 01 的 <a href="http://127.0.0.1:8080/global/common/common.js">common.js</a> 和 <a href="http://127.0.0.1:8080/global/common/a.js">a.js</a>。前者注册了基础和禁用模块的工厂，后者可以搜索 <code>__webpack_module_cache__</code> 和 <code>__webpack_require__</code>。上面的打印示例是教学模型，项目里这两个工厂实际导出的是 <code>ui_base</code>、<code>ui_disabled</code> 等类名。</p>
+<p><strong>读取类名的时机，无法改变外部样式表中声明的位置。</strong> 这两个工厂不会在调用时把蓝色和灰色分别插入页面。颜色声明已经一起写在 <a href="http://127.0.0.1:8080/global/common/common.css">common.css</a> 里。</p>
+<pre><code class="language-text">JS   common.js 提供 base 和 disabled 两个调用点
+     调用 base → 调用 sale → 调用 disabled
+
+CSS  common.css 内部已经排好 base → disabled
+     另一个 &lt;link&gt; 只能放在整份文件之前或之后
+</code></pre>
+<p>浏览器会对所有匹配的声明做层叠。它没有按打包器模块 ID 跳过第二份规则的机制。假如把两份含有基础蓝的文件放进同一个文档，展开后得到「基础蓝 → 特卖绿 → 基础蓝」，最后那份蓝色仍然可以覆盖绿色。即使文件来自浏览器缓存，规则在文档中的位置依然重要。</p>
+<p>到这里，分包器要回答的问题就更具体了。哪些样式可以一起加载？哪些规则必须分开，才能让其他规则插进来？</p>
+<h2 id="s3"><small>03</small>CssChunkingPlugin 怎样从 import 推导分组？</h2>
+<p>回到项目 01。组件内部导入基础样式，调用方先导入组件，再导入页面配色，最后导入禁用态。</p>
+<pre><code class="language-js">// Button.js
+import { base } from &quot;./base.module.css&quot;
+
+// a.js
+import { Button } from &quot;./Button.js&quot;
+import &quot;./sale.css&quot;
+import { disabled } from &quot;./disabled.module.css&quot;
+
+// b.js
+import { Button } from &quot;./Button.js&quot;
+import &quot;./signup.css&quot;
+import { disabled } from &quot;./disabled.module.css&quot;
+</code></pre>
+<p>这里说的导入顺序包括组件内部的传递依赖。把三个文件的依赖展开，就能得到两个入口各自期望的 CSS 顺序。</p>
+<h3>第一步，记录每个模块在哪里出现、排在第几位</h3>
+<div class="table"><table>
+<thead>
+<tr>
+<th>输入模块</th>
+<th align="right">A 中的位置</th>
+<th align="right">B 中的位置</th>
+<th>需要保留的关系</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>base.module.css</td>
+<td align="right">1</td>
+<td align="right">1</td>
+<td>两页都在配色之前</td>
+</tr>
+<tr>
+<td>sale.css</td>
+<td align="right">2</td>
+<td align="right">—</td>
+<td>只在 A 出现</td>
+</tr>
+<tr>
+<td>signup.css</td>
+<td align="right">—</td>
+<td align="right">2</td>
+<td>只在 B 出现</td>
+</tr>
+<tr>
+<td>disabled.module.css</td>
+<td align="right">3</td>
+<td align="right">3</td>
+<td>两页都在配色之后</td>
+</tr>
+</tbody></table></div>
+<p>只看「被几个入口使用」，第一行和最后一行完全相同。这正是 <code>minChunks: 2</code> 能选中它们的原因。再看位置，两者之间还有一段每页不同的代码。一个固定名字的公共包把这个位置封住了。</p>
+<p>在这样的简单项目里，手工为基础和禁用态分别配置缓存组也可以得到正确结果。组件被更多入口复用后，要从每个入口的顺序中找出这些限制，才知道哪些模块适合合并。</p>
+<h3>第二步，给同一个 CSS 输入模块安排一个输出位置</h3>
+<p>插件按模块标识记录分组结果。处理完 <code>base.module.css</code> 后，就把它从待分组的集合中移除。遇到另一个需要它的入口时，直接引用已经分好的文件。禁用态同理。最后把原来每个入口的模块序列换成文件序列。</p>
+<pre><code class="language-text">输入     A  base → sale   → disabled
+         B  base → signup → disabled
+
+分组     ① base    ② sale    ③ signup    ④ disabled
+
+引用     A  ① → ② → ④
+         B  ① → ③ → ④
+</code></pre>
+<p>这里的「模块唯一」指同一个输入模块在这次分组里只有一个归属。它也适用于普通 CSS 文件。两个不同的源文件恰好写了相同的声明，仍然可以是两个模块。<strong>CSS Modules</strong> 则是另一件事，它通过局部类名限制选择器能匹配哪些元素。</p>
+<p>两个独立页面原本各带一份基础样式，显示也正确。唯一归属让它们能复用同一份产物，并减少同一模块被重复插入不同位置的机会。要保持正确的颜色，还得检查顺序和作用范围。</p>
+<h3>第三步，检查合并会把哪些规则带给谁</h3>
+<p>再试一次 <a href="http://127.0.0.1:8080/global/all/a.html">把全部 CSS 合并</a>。这次没有重复模块，禁用灰也排在最后。为什么「立即购买」还是错了？</p>
+<pre><code class="language-css">/* all.css 中连续的两条全局规则 */
+.action { background-color: #047857; } /* A */
+.action { background-color: #7c3aed; } /* B */
+</code></pre>
+<p>A 没有导入报名页的 CSS，却随公共文件拿到了第二条 <code>.action</code>。两条都能命中购买按钮，所以按钮变紫。把顺序调过来又会让 B 变绿。对这两个全局文件，插件需要保留各自的使用范围。</p>
+<p>再看项目 02，把两页的配色改成 CSS Modules。</p>
 <pre><code class="language-js">// examples/02-local/a.js
 import { Button } from &quot;./Button.js&quot;
 import { sale } from &quot;./sale.module.css&quot;
@@ -663,11 +798,34 @@ import { disabled } from &quot;./disabled.module.css&quot;
 Button(&quot;立即购买&quot;, sale)
 Button(&quot;已售罄&quot;, sale + &quot; &quot; + disabled, true)
 </code></pre>
-<h3>两页都改成局部类名</h3>
-<p>A 用 <code>.ui_sale</code>，B 用 <code>.ui_signup</code>。插件把四个模块合成了同一份 <code>820.css</code>。这次即使 A 加载了报名紫，购买按钮也没有 <code>ui_signup</code> 类，紫色不会命中它。两个页面都正确，每页只引用一份 CSS。</p>
-<p>这解释了为什么「A 和 B 的样式绝不能打在一起」太绝对。关键在于额外加载的规则能否影响当前页面。这里每页多拿了一条用不到的规则，换来了合并空间。含有全局选择器的 CSS Module 还需要单独检查。</p>
-<h3>只改 A，B 继续使用全局样式</h3>
-<p>这个中间状态更值得测。基础和禁用态依然共享，特卖绿只匹配 A，报名紫来自 B 的全局 CSS。把焦点放在 B 的「名额已满」。</p>
+<p><a href="http://127.0.0.1:8080/local/on/a.html">开启插件的 A</a> 和 <a href="http://127.0.0.1:8080/local/on/b.html">B</a> 现在共用一份 <code>820.css</code>。A 的按钮有 <code>ui_sale</code>，没有 <code>ui_signup</code>。它下载了报名紫，紫色却匹配不到它。禁用灰仍然在两种配色之后。</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>页面配色</th>
+<th>插件生成的 CSS</th>
+<th>直达 A</th>
+<th>代价</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>两页都用全局类名</td>
+<td>4 份</td>
+<td>3 份，201 B</td>
+<td>独立配色需要单独引用</td>
+</tr>
+<tr>
+<td>两页各用局部类名</td>
+<td>1 份</td>
+<td>1 份，245 B</td>
+<td>A 还加载了 B 的局部规则</td>
+</tr>
+</tbody></table></div>
+<p>同样是局部配色，项目 02 关闭插件时 A 为 202 B。开启后多出的 43 B 正是 B 的局部配色。这是本例减少文件数的代价。</p>
+<p>上面三步是理解结果的方法。实现中，插件先收集原始 chunk 的有序 CSS 模块和位置，再从尚未分配的模块中挑选合并候选，检查顺序、全局样式的使用范围和大小限制，最后把原 chunk 对模块的引用换成对新 CSS chunk 的引用。考虑把禁用态接到基础样式后面。对需要在它们中间插入报名紫的入口，原来的第 1 位和第 3 位并不相邻。<code>strict</code> 会检查候选模块在相关序列里的位置，拒绝这种跳过中间规则的拼接。默认模式（loose）根据模块的相对顺序推断依赖，合并时检查推断出的依赖，可能漏掉某个入口的顺序要求。下一组例子就会遇到这种情况。</p>
+<h2 id="s4"><small>04</small>哪些问题还会发生，为什么？</h2>
+<h3>默认模式可能改变某个入口的顺序</h3>
+<p>项目 03 只把 A 改为局部配色，B 继续使用全局 <code>.action</code>。B 的源码没有变。请直接打开 <a href="http://127.0.0.1:8080/mixed/on/b.html">默认插件下的 B</a>，检查「名额已满」。</p>
 <div class="table"><table>
 <thead>
 <tr>
@@ -692,10 +850,10 @@ Button(&quot;已售罄&quot;, sale + &quot; &quot; + disabled, true)
 <td>灰 ✓</td>
 </tr>
 </tbody></table></div>
-<p>默认模式下，B 加载的局部特卖绿根本匹配不到它。真正的问题是 <strong>禁用灰被提前放进了第一份文件</strong>，报名紫排到了最后。只要单独打开 <code>b.html</code> 就能复现。</p>
-<p>打开 <code>new CssChunkingPlugin({ strict: true })</code> 后，禁用态单独输出，B 可以把报名紫放回中间。B 仍然加载了局部特卖绿。这个例子中，严格保序和避免额外下载是两个不同目标。</p>
+<p>B 没有 <code>ui_sale</code> 类，局部特卖绿不会命中。把它从第二行划掉，剩下的顺序是基础、禁用、报名。默认模式允许的合并把禁用灰提前封进了第一份文件。</p>
+<p><a href="http://127.0.0.1:8080/mixed/strict/b.html">开启 strict</a> 后，禁用态独立输出，报名紫才能排回中间。B 仍然会加载 A 的局部配色。保住顺序和避免额外下载是两个不同目标。</p>
 <section class="lab" id="scope" aria-label="比较全局和局部配色">
-  <div class="kicker">实验 02　/　只换配色的作用域</div>
+  <div class="kicker">实验 03　/　只换配色的作用域</div>
   <p>观察 B 的「名额已满」。切换到 strict，看看哪条规则移到了最后。</p>
   <div class="controls" role="group" aria-label="配色作用域">
     <button data-scope="global">两页全局</button>
@@ -717,26 +875,27 @@ Button(&quot;已售罄&quot;, sale + &quot; &quot; + disabled, true)
 </section>
 
 
-<h3>当 A、B 需要完全相反的顺序</h3>
-<p>最后打开 <code>examples/04-reversed/</code>。两个页面的按钮都使用 <code>ui_sale ui_signup</code>，只改 JavaScript 导入顺序。</p>
+<h3>相反的顺序无法写进同一份共享文件</h3>
+<p>项目 04 再去掉基础和禁用态，只保留两个局部类。两个入口都把 <code>ui_sale ui_signup</code> 同时写在一个按钮上，仅调换导入顺序。</p>
 <pre><code class="language-text">A    sale.module.css   → signup.module.css    绿 → 紫
 B    signup.module.css → sale.module.css      紫 → 绿
 </code></pre>
-<p>这次两个局部类名都在同一个按钮上，所以两条规则都能命中。看 <a href="http://127.0.0.1:8080/reversed/off/b.html">B 的原始顺序</a>，按钮是绿的。再看 <a href="http://127.0.0.1:8080/reversed/common/b.html">强制抽公共包</a> 和 <a href="http://127.0.0.1:8080/reversed/on/b.html">默认插件</a>。这两组构建都发出 <code>Conflicting order</code> 警告，最终把两条规则按绿、紫的顺序写进同一份文件，B 也变成了紫色。</p>
-<p>切换到 <a href="http://127.0.0.1:8080/reversed/strict/a.html">strict 下的 A</a> 和 <a href="http://127.0.0.1:8080/reversed/strict/b.html">strict 下的 B</a>，对比页面底部的链接。两页共用相同的两份文件，引用顺序相反。这次必须分开，才能同时满足两个入口。</p>
-<h2 id="s5"><small>05</small>怎样判断一次分包是否正确？</h2>
-<p>读一份构建结果时，先选定一个 HTML，沿着它实际引用的 CSS 检查三件事。</p>
-<ol>
-<li><strong>哪些规则进来了？</strong> 找出源码里没有导入、却随公共文件一起加载的样式。检查它们能否匹配本页元素。</li>
-<li><strong>真正命中的规则排成了什么顺序？</strong> 同时检查普通状态和禁用状态。只看可用按钮会漏掉公共包把禁用态提前的问题。</li>
-<li><strong>在效果正确的前提下省了什么？</strong> 分开统计全站重复字节、单页加载字节和样式表数量。三个数字可能朝不同方向变化。</li>
-</ol>
-<p>本例的结果来自 Rspack 2.3.7。默认插件在两页都使用全局配色的场景里同时做到了共享、隔离与保序。混合场景给出了反例，不能据此承诺默认模式会保住所有入口的顺序。</p>
-<h3>同一文档内切页是另一个问题</h3>
-<p>上面的 A、B 各有自己的文档。如果应用改用动态导入在同一文档里切换界面，旧样式表可能仍然挂在页面上，新文件也可能追加到已加载的禁用态之后。构建时的分组无法决定运行时何时卸载或重排样式。单独打开两页都正确，只能说明这两条独立加载路径通过了验证。</p>
+<p>项目 02 的按钮只匹配其中一种配色，这里两条都匹配。一个共享文件只能选一种内部顺序。无论选哪种，都有一个入口的颜色会错。</p>
+<p>看 <a href="http://127.0.0.1:8080/reversed/off/b.html">B 的原始顺序</a>，按钮是绿的。改为 <a href="http://127.0.0.1:8080/reversed/common/b.html">强制抽公共包</a> 或 <a href="http://127.0.0.1:8080/reversed/on/b.html">默认插件</a>，本次构建都报告 <code>Conflicting order</code>，B 也变成了紫色。</p>
+<p>打开 strict 下的 <a href="http://127.0.0.1:8080/reversed/strict/a.html">A</a> 和 <a href="http://127.0.0.1:8080/reversed/strict/b.html">B</a>。它们分别引用 <code>480.css → 45.css</code> 和 <code>45.css → 480.css</code>。两页共享完全相同的文件，靠不同的引用顺序得到各自的颜色。这里想同时保留两种顺序，就得放弃合成一份。</p>
+<h3>分包器无法替应用决定级联意图</h3>
+<p>即使每个入口的导入顺序都被完整保留，如果源码本来就让页面配色排在禁用态之后，灰色依然会输。选择器优先级、<code>!important</code>、层叠层或全局选择器也可能改变结果。组件库需要在样式里明确哪些状态优先。分包器无法从文件名推断产品希望哪个按钮变灰。</p>
+<h3>独立页面正确，同一文档内切换仍可能出错</h3>
+<p>前面的 A、B 都有自己的 HTML。假如改用动态导入，A 已经加载了「基础 → 特卖 → 禁用」，进入 B 时运行时复用了基础和禁用，只追加报名样式，文档里的顺序就可能变成下面这样。</p>
+<pre><code class="language-text">直达 B             基础 → 报名 → 禁用
+从 A 追加 B 的样式  基础 → 特卖 → 禁用 → 报名
+</code></pre>
+<p>即便 B 的入口清单正确，已经挂载的禁用态也没有自动移到最后。动态导入还可能意味着在 A 上方打开一个弹窗，A 的界面仍在使用。构建器仅凭一次 <code>import()</code> 无法知道哪些旧样式应该卸载、保留或重排。这里是运行时推演，四个独立入口项目没有测试站内导航。</p>
+<p>回到最初那个变绿的按钮。排查时，先看页面是否加载了不该出现的规则，再按实际 <code>&lt;link&gt;</code> 顺序找出最后生效的声明。如果只有切页才错，就把直达和切换后的样式表逐项对照。确认颜色正确后，再比较全站重复字节、单页加载量和文件数。</p>
 <hr>
 <h3 id="code">实验与源码</h3>
-<p>运行 <code>npm run reproduce</code> 可重建 17 组配置。每组生成两个 HTML，在独立的 Chrome 上下文里分别读取样式表顺序、按钮类名与计算背景色。四个项目的完整源码在 <code>examples/</code>，逐文件产物在 <code>results/css/</code>，测量记录在 <code>results/rspack-results.json</code>。只有手动交换公共包位置属于演示推演。</p>
+<p>在仓库根目录执行 <code>pnpm dev</code> 启动四个项目。开发服务运行时，另开终端执行 <code>npm run check:dev</code>，可核对各页的样式表内容、顺序和按钮颜色。执行 <code>npm run reproduce</code> 可以重建 17 组生产配置并用 Chrome 验证 34 个独立页面。</p>
+<p>完整源码在 <code>examples/</code>，CSS 产物在 <code>results/css/</code>，逐页实测记录在 <code>results/rspack-results.json</code>。文中的「交换公共包位置」和 JS 模块调用过程用于解释机制，未计入 Rspack 构建结果。</p>
 <footer><a href="#top">↑　回到开头</a></footer></article></main>
 <script>const observed = [{"scenario":"global","mode":"off","bytes":402,"assets":{"a.css":201,"b.css":201},"pages":{"a":{"files":["a.css"],"classes":["ui_base action","ui_base action ui_disabled"],"colors":["rgb(4, 120, 87)","rgb(100, 116, 139)"]},"b":{"files":["b.css"],"classes":["ui_base action","ui_base action ui_disabled"],"colors":["rgb(124, 58, 237)","rgb(100, 116, 139)"]}},"css":{"a.css":".ui_base {\n  background-color: #1e40af;\n  color: white;\n  border: 0;\n  border-radius: 6px;\n  padding: 10px 16px;\n}\n\n.action { background-color: #047857; }\n\n.ui_disabled { background-color: #64748b; }\n\n","b.css":".ui_base {\n  background-color: #1e40af;\n  color: white;\n  border: 0;\n  border-radius: 6px;\n  padding: 10px 16px;\n}\n\n.action { background-color: #7c3aed; }\n\n.ui_disabled { background-color: #64748b; }\n\n"}},{"scenario":"global","mode":"all","bytes":241,"assets":{"all.css":241},"pages":{"a":{"files":["all.css"],"classes":["ui_base action","ui_base action ui_disabled"],"colors":["rgb(124, 58, 237)","rgb(100, 116, 139)"]},"b":{"files":["all.css"],"classes":["ui_base action","ui_base action ui_disabled"],"colors":["rgb(124, 58, 237)","rgb(100, 116, 139)"]}},"css":{"all.css":".ui_base {\n  background-color: #1e40af;\n  color: white;\n  border: 0;\n  border-radius: 6px;\n  padding: 10px 16px;\n}\n\n.action { background-color: #047857; }\n\n.action { background-color: #7c3aed; }\n\n.ui_disabled { background-color: #64748b; }\n\n"}},{"scenario":"global","mode":"common","bytes":241,"assets":{"a.css":40,"b.css":40,"common.css":161},"pages":{"a":{"files":["common.css","a.css"],"classes":["ui_base action","ui_base action ui_disabled"],"colors":["rgb(4, 120, 87)","rgb(4, 120, 87)"]},"b":{"files":["common.css","b.css"],"classes":["ui_base action","ui_base action ui_disabled"],"colors":["rgb(124, 58, 237)","rgb(124, 58, 237)"]}},"css":{"a.css":".action { background-color: #047857; }\n\n","b.css":".action { background-color: #7c3aed; }\n\n","common.css":".ui_base {\n  background-color: #1e40af;\n  color: white;\n  border: 0;\n  border-radius: 6px;\n  padding: 10px 16px;\n}\n\n.ui_disabled { background-color: #64748b; }\n\n"}},{"scenario":"global","mode":"on","bytes":241,"assets":{"358.css":116,"425.css":45,"830.css":40,"961.css":40},"pages":{"a":{"files":["358.css","830.css","425.css"],"classes":["ui_base action","ui_base action ui_disabled"],"colors":["rgb(4, 120, 87)","rgb(100, 116, 139)"]},"b":{"files":["358.css","961.css","425.css"],"classes":["ui_base action","ui_base action ui_disabled"],"colors":["rgb(124, 58, 237)","rgb(100, 116, 139)"]}},"css":{"358.css":".ui_base {\n  background-color: #1e40af;\n  color: white;\n  border: 0;\n  border-radius: 6px;\n  padding: 10px 16px;\n}\n\n","425.css":".ui_disabled { background-color: #64748b; }\n\n","830.css":".action { background-color: #047857; }\n\n","961.css":".action { background-color: #7c3aed; }\n\n"}},{"scenario":"global","mode":"strict","bytes":241,"assets":{"358.css":116,"425.css":45,"830.css":40,"961.css":40},"pages":{"a":{"files":["358.css","830.css","425.css"],"classes":["ui_base action","ui_base action ui_disabled"],"colors":["rgb(4, 120, 87)","rgb(100, 116, 139)"]},"b":{"files":["358.css","961.css","425.css"],"classes":["ui_base action","ui_base action ui_disabled"],"colors":["rgb(124, 58, 237)","rgb(100, 116, 139)"]}},"css":{"358.css":".ui_base {\n  background-color: #1e40af;\n  color: white;\n  border: 0;\n  border-radius: 6px;\n  padding: 10px 16px;\n}\n\n","425.css":".ui_disabled { background-color: #64748b; }\n\n","830.css":".action { background-color: #047857; }\n\n","961.css":".action { background-color: #7c3aed; }\n\n"}},{"scenario":"local","mode":"off","bytes":406,"assets":{"a.css":202,"b.css":204},"pages":{"a":{"files":["a.css"],"classes":["ui_base ui_sale","ui_base ui_sale ui_disabled"],"colors":["rgb(4, 120, 87)","rgb(100, 116, 139)"]},"b":{"files":["b.css"],"classes":["ui_base ui_signup","ui_base ui_signup ui_disabled"],"colors":["rgb(124, 58, 237)","rgb(100, 116, 139)"]}},"css":{"a.css":".ui_base {\n  background-color: #1e40af;\n  color: white;\n  border: 0;\n  border-radius: 6px;\n  padding: 10px 16px;\n}\n\n.ui_sale { background-color: #047857; }\n\n.ui_disabled { background-color: #64748b; }\n\n","b.css":".ui_base {\n  background-color: #1e40af;\n  color: white;\n  border: 0;\n  border-radius: 6px;\n  padding: 10px 16px;\n}\n\n.ui_signup { background-color: #7c3aed; }\n\n.ui_disabled { background-color: #64748b; }\n\n"}},{"scenario":"local","mode":"common","bytes":245,"assets":{"a.css":41,"b.css":43,"common.css":161},"pages":{"a":{"files":["common.css","a.css"],"classes":["ui_base ui_sale","ui_base ui_sale ui_disabled"],"colors":["rgb(4, 120, 87)","rgb(4, 120, 87)"]},"b":{"files":["common.css","b.css"],"classes":["ui_base ui_signup","ui_base ui_signup ui_disabled"],"colors":["rgb(124, 58, 237)","rgb(124, 58, 237)"]}},"css":{"a.css":".ui_sale { background-color: #047857; }\n\n","b.css":".ui_signup { background-color: #7c3aed; }\n\n","common.css":".ui_base {\n  background-color: #1e40af;\n  color: white;\n  border: 0;\n  border-radius: 6px;\n  padding: 10px 16px;\n}\n\n.ui_disabled { background-color: #64748b; }\n\n"}},{"scenario":"local","mode":"on","bytes":245,"assets":{"820.css":245},"pages":{"a":{"files":["820.css"],"classes":["ui_base ui_sale","ui_base ui_sale ui_disabled"],"colors":["rgb(4, 120, 87)","rgb(100, 116, 139)"]},"b":{"files":["820.css"],"classes":["ui_base ui_signup","ui_base ui_signup ui_disabled"],"colors":["rgb(124, 58, 237)","rgb(100, 116, 139)"]}},"css":{"820.css":".ui_base {\n  background-color: #1e40af;\n  color: white;\n  border: 0;\n  border-radius: 6px;\n  padding: 10px 16px;\n}\n\n.ui_sale { background-color: #047857; }\n\n.ui_signup { background-color: #7c3aed; }\n\n.ui_disabled { background-color: #64748b; }\n\n"}},{"scenario":"local","mode":"strict","bytes":245,"assets":{"820.css":245},"pages":{"a":{"files":["820.css"],"classes":["ui_base ui_sale","ui_base ui_sale ui_disabled"],"colors":["rgb(4, 120, 87)","rgb(100, 116, 139)"]},"b":{"files":["820.css"],"classes":["ui_base ui_signup","ui_base ui_signup ui_disabled"],"colors":["rgb(124, 58, 237)","rgb(100, 116, 139)"]}},"css":{"820.css":".ui_base {\n  background-color: #1e40af;\n  color: white;\n  border: 0;\n  border-radius: 6px;\n  padding: 10px 16px;\n}\n\n.ui_sale { background-color: #047857; }\n\n.ui_signup { background-color: #7c3aed; }\n\n.ui_disabled { background-color: #64748b; }\n\n"}},{"scenario":"mixed","mode":"off","bytes":403,"assets":{"a.css":202,"b.css":201},"pages":{"a":{"files":["a.css"],"classes":["ui_base ui_sale","ui_base ui_sale ui_disabled"],"colors":["rgb(4, 120, 87)","rgb(100, 116, 139)"]},"b":{"files":["b.css"],"classes":["ui_base action","ui_base action ui_disabled"],"colors":["rgb(124, 58, 237)","rgb(100, 116, 139)"]}},"css":{"a.css":".ui_base {\n  background-color: #1e40af;\n  color: white;\n  border: 0;\n  border-radius: 6px;\n  padding: 10px 16px;\n}\n\n.ui_sale { background-color: #047857; }\n\n.ui_disabled { background-color: #64748b; }\n\n","b.css":".ui_base {\n  background-color: #1e40af;\n  color: white;\n  border: 0;\n  border-radius: 6px;\n  padding: 10px 16px;\n}\n\n.action { background-color: #7c3aed; }\n\n.ui_disabled { background-color: #64748b; }\n\n"}},{"scenario":"mixed","mode":"common","bytes":242,"assets":{"a.css":41,"b.css":40,"common.css":161},"pages":{"a":{"files":["common.css","a.css"],"classes":["ui_base ui_sale","ui_base ui_sale ui_disabled"],"colors":["rgb(4, 120, 87)","rgb(4, 120, 87)"]},"b":{"files":["common.css","b.css"],"classes":["ui_base action","ui_base action ui_disabled"],"colors":["rgb(124, 58, 237)","rgb(124, 58, 237)"]}},"css":{"a.css":".ui_sale { background-color: #047857; }\n\n","b.css":".action { background-color: #7c3aed; }\n\n","common.css":".ui_base {\n  background-color: #1e40af;\n  color: white;\n  border: 0;\n  border-radius: 6px;\n  padding: 10px 16px;\n}\n\n.ui_disabled { background-color: #64748b; }\n\n"}},{"scenario":"mixed","mode":"on","bytes":242,"assets":{"673.css":202,"961.css":40},"pages":{"a":{"files":["673.css"],"classes":["ui_base ui_sale","ui_base ui_sale ui_disabled"],"colors":["rgb(4, 120, 87)","rgb(100, 116, 139)"]},"b":{"files":["673.css","961.css"],"classes":["ui_base action","ui_base action ui_disabled"],"colors":["rgb(124, 58, 237)","rgb(124, 58, 237)"]}},"css":{"673.css":".ui_base {\n  background-color: #1e40af;\n  color: white;\n  border: 0;\n  border-radius: 6px;\n  padding: 10px 16px;\n}\n\n.ui_sale { background-color: #047857; }\n\n.ui_disabled { background-color: #64748b; }\n\n","961.css":".action { background-color: #7c3aed; }\n\n"}},{"scenario":"mixed","mode":"strict","bytes":242,"assets":{"388.css":157,"425.css":45,"961.css":40},"pages":{"a":{"files":["388.css","425.css"],"classes":["ui_base ui_sale","ui_base ui_sale ui_disabled"],"colors":["rgb(4, 120, 87)","rgb(100, 116, 139)"]},"b":{"files":["388.css","961.css","425.css"],"classes":["ui_base action","ui_base action ui_disabled"],"colors":["rgb(124, 58, 237)","rgb(100, 116, 139)"]}},"css":{"388.css":".ui_base {\n  background-color: #1e40af;\n  color: white;\n  border: 0;\n  border-radius: 6px;\n  padding: 10px 16px;\n}\n\n.ui_sale { background-color: #047857; }\n\n","425.css":".ui_disabled { background-color: #64748b; }\n\n","961.css":".action { background-color: #7c3aed; }\n\n"}},{"scenario":"reversed","mode":"off","bytes":168,"assets":{"a.css":84,"b.css":84},"pages":{"a":{"files":["a.css"],"classes":["ui_sale ui_signup"],"colors":["rgb(124, 58, 237)"]},"b":{"files":["b.css"],"classes":["ui_sale ui_signup"],"colors":["rgb(4, 120, 87)"]}},"css":{"a.css":".ui_sale { background-color: #047857; }\n\n.ui_signup { background-color: #7c3aed; }\n\n","b.css":".ui_signup { background-color: #7c3aed; }\n\n.ui_sale { background-color: #047857; }\n\n"}},{"scenario":"reversed","mode":"common","bytes":84,"assets":{"common.css":84},"pages":{"a":{"files":["common.css"],"classes":["ui_sale ui_signup"],"colors":["rgb(124, 58, 237)"]},"b":{"files":["common.css"],"classes":["ui_sale ui_signup"],"colors":["rgb(124, 58, 237)"]}},"css":{"common.css":".ui_sale { background-color: #047857; }\n\n.ui_signup { background-color: #7c3aed; }\n\n"}},{"scenario":"reversed","mode":"on","bytes":84,"assets":{"287.css":84},"pages":{"a":{"files":["287.css"],"classes":["ui_sale ui_signup"],"colors":["rgb(124, 58, 237)"]},"b":{"files":["287.css"],"classes":["ui_sale ui_signup"],"colors":["rgb(124, 58, 237)"]}},"css":{"287.css":".ui_sale { background-color: #047857; }\n\n.ui_signup { background-color: #7c3aed; }\n\n"}},{"scenario":"reversed","mode":"strict","bytes":84,"assets":{"45.css":43,"480.css":41},"pages":{"a":{"files":["480.css","45.css"],"classes":["ui_sale ui_signup"],"colors":["rgb(124, 58, 237)"]},"b":{"files":["45.css","480.css"],"classes":["ui_sale ui_signup"],"colors":["rgb(4, 120, 87)"]}},"css":{"45.css":".ui_signup { background-color: #7c3aed; }\n\n","480.css":".ui_sale { background-color: #047857; }\n\n"}}];
 const make = (tag, cls = "", text = "") => {
@@ -900,6 +1059,65 @@ options("mode", mode, (value) => {
   mode = value;
   update();
 });
+function setupRuntime() {
+  const calls = ["base", "sale", "base", "disabled"];
+  const cache = new Map();
+  const log = [];
+  const factories = {
+    base() {
+      log.push("base");
+    },
+    disabled() {
+      log.push("disabled");
+    },
+    sale() {
+      log.push("sale");
+    },
+  };
+  let index = 0;
+  const step = document.getElementById("run-call");
+  function load(id) {
+    if (cache.has(id)) return cache.get(id).exports;
+    const module = { exports: {} };
+    cache.set(id, module);
+    factories[id](module, module.exports, load);
+    return module.exports;
+  }
+  function update(message) {
+    for (const status of document.querySelectorAll("[data-factory]")) {
+      status.textContent = cache.has(status.dataset.factory)
+        ? "已缓存"
+        : "未执行";
+    }
+    step.disabled = index === calls.length;
+    step.textContent = step.disabled
+      ? "调用完成"
+      : '调用 load("' + calls[index] + '")';
+    document.getElementById("call-result").textContent = message;
+    document.getElementById("call-log").textContent = log.join(" → ") || "空";
+  }
+  step.onclick = () => {
+    const id = calls[index++];
+    const cached = cache.has(id);
+    load(id);
+    update(
+      "第 " +
+        index +
+        " 次调用　" +
+        id +
+        (cached ? " 命中缓存，直接返回导出值。" : " 执行工厂，写入日志。"),
+    );
+  };
+  const reset = document.getElementById("reset-calls");
+  reset.onclick = () => {
+    index = 0;
+    log.length = 0;
+    cache.clear();
+    update("已注册三个工厂，入口还没有调用它们。");
+  };
+  reset.click();
+}
+setupRuntime();
 const toc = Array.from(document.querySelectorAll("nav a"));
 function sync() {
   const start = toc

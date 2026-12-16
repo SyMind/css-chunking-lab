@@ -1,0 +1,33 @@
+<section class="lab" id="runtime" aria-label="模块工厂与缓存的简化模型">
+  <div class="kicker">实验 02　/　四次调用，几次执行？</div>
+  <p>两个文件的工厂都已注册。按顺序调用，留意第二次请求 base 时的日志。</p>
+  <div class="twins">
+    <section class="panel">
+      <h4>common.js</h4>
+      <div class="factory">
+        <code>base</code><span data-factory="base"></span>
+      </div>
+      <div class="factory">
+        <code>disabled</code><span data-factory="disabled"></span>
+      </div>
+    </section>
+    <section class="panel">
+      <h4>a.js</h4>
+      <div class="factory">
+        <code>sale</code><span data-factory="sale"></span>
+      </div>
+    </section>
+  </div>
+  <div class="controls">
+    <button id="run-call">下一步</button>
+    <button id="reset-calls">重新开始</button>
+  </div>
+  <div aria-live="polite">
+    <div id="call-result"></div>
+    <div>执行日志　<code id="call-log"></code></div>
+  </div>
+  <small
+    >这里运行的是上面简化的 JS
+    模型。每个模块第一次执行时向日志写入自己的名字。</small
+  >
+</section>

@@ -159,6 +159,65 @@ options("mode", mode, (value) => {
   mode = value;
   update();
 });
+function setupRuntime() {
+  const calls = ["base", "sale", "base", "disabled"];
+  const cache = new Map();
+  const log = [];
+  const factories = {
+    base() {
+      log.push("base");
+    },
+    disabled() {
+      log.push("disabled");
+    },
+    sale() {
+      log.push("sale");
+    },
+  };
+  let index = 0;
+  const step = document.getElementById("run-call");
+  function load(id) {
+    if (cache.has(id)) return cache.get(id).exports;
+    const module = { exports: {} };
+    cache.set(id, module);
+    factories[id](module, module.exports, load);
+    return module.exports;
+  }
+  function update(message) {
+    for (const status of document.querySelectorAll("[data-factory]")) {
+      status.textContent = cache.has(status.dataset.factory)
+        ? "已缓存"
+        : "未执行";
+    }
+    step.disabled = index === calls.length;
+    step.textContent = step.disabled
+      ? "调用完成"
+      : '调用 load("' + calls[index] + '")';
+    document.getElementById("call-result").textContent = message;
+    document.getElementById("call-log").textContent = log.join(" → ") || "空";
+  }
+  step.onclick = () => {
+    const id = calls[index++];
+    const cached = cache.has(id);
+    load(id);
+    update(
+      "第 " +
+        index +
+        " 次调用　" +
+        id +
+        (cached ? " 命中缓存，直接返回导出值。" : " 执行工厂，写入日志。"),
+    );
+  };
+  const reset = document.getElementById("reset-calls");
+  reset.onclick = () => {
+    index = 0;
+    log.length = 0;
+    cache.clear();
+    update("已注册三个工厂，入口还没有调用它们。");
+  };
+  reset.click();
+}
+setupRuntime();
 const toc = Array.from(document.querySelectorAll("nav a"));
 function sync() {
   const start = toc
