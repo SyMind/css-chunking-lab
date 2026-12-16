@@ -483,3 +483,18 @@ h4 {
   margin-top: 12px;
   font-weight: 600;
 }
+
+#layout label {
+  cursor: pointer;
+}
+#layout input {
+  accent-color: var(--teal);
+}
+.layout-preview {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 12px 0;
+  border-top: 1px solid var(--line);
+  font-weight: 650;
+}

@@ -37,6 +37,39 @@ async function openPage(browser, url) {
       await page.locator("footer a").allTextContents(),
       data.files,
     );
+    if (data.classes.includes("footer")) {
+      const toggle = page.locator("#overlap");
+      await toggle.check();
+      const footer = page.locator("main .footer");
+      const loose = new URL(url).pathname.includes("/layout-loose/");
+      const expected =
+        loose && route === "a" ? data.colors[1] : data.colors.at(-1);
+      assert.equal(
+        await footer.evaluate((el) => getComputedStyle(el).color),
+        expected,
+      );
+      assert.deepEqual(
+        await page.evaluate(() =>
+          Array.from(document.styleSheets, (sheet) =>
+            sheet.href.split("/").pop(),
+          ),
+        ),
+        data.files,
+      );
+      if (url.startsWith("http")) {
+        assert.equal(await page.locator("a[data-mode]").count(), 2);
+        for (const link of await page.locator("a[data-mode]").all()) {
+          const target = new URL(await link.getAttribute("href"));
+          assert.equal(target.searchParams.get("page"), route);
+          assert.equal(target.searchParams.get("overlap"), "1");
+        }
+      }
+      await toggle.uncheck();
+      assert.equal(
+        await footer.evaluate((el) => getComputedStyle(el).color),
+        data.colors.at(-1),
+      );
+    }
     assert.equal(await page.locator("iframe").count(), 0);
     assert.deepEqual(errors, []);
     return data;

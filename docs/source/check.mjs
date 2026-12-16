@@ -69,8 +69,7 @@ try {
           );
         assert.deepEqual(files, expected.files);
         assert.deepEqual(colors, expected.colors);
-        const wrong =
-          mode === "off" || (scenario === "mixed-loose" && id === "b");
+        const wrong = mode === "off";
         assert.equal(await panel.locator(".wrong").count(), Number(wrong));
       }
     }
@@ -86,11 +85,45 @@ try {
         await checkPair("scope", scenario, mode);
       }
     }
-    await checkPair("mixed", "mixed", "on");
-    await p.click('[data-mixed="loose"]');
-    await checkPair("mixed", "mixed-loose", "on");
-    await p.click('[data-mixed="strict"]');
-    await checkPair("mixed", "mixed", "on");
+    const layout = p.locator("#layout");
+    async function checkLayout(id, overlap) {
+      for (const [index, scenario] of ["layout", "layout-loose"].entries()) {
+        const run = runs.find((r) => r.scenario === scenario);
+        const expected = run.pages[id];
+        const panel = layout.locator(".panel").nth(index);
+        assert.deepEqual(
+          await panel.locator(".filename").allTextContents(),
+          expected.files,
+        );
+        assert.deepEqual(
+          (await panel.locator("h4").textContent()).match(/\d+/g).map(Number),
+          [
+            expected.files.length,
+            expected.files.reduce((sum, f) => sum + run.assets[f], 0),
+          ],
+        );
+        const colors = await panel
+          .locator(".layout-preview span")
+          .evaluateAll((els) => els.map((el) => getComputedStyle(el).color));
+        const desired = [...expected.colors];
+        if (index === 1 && overlap && id === "a") desired[2] = desired[1];
+        assert.deepEqual(colors, desired);
+        assert.equal(
+          await panel.locator(".open-demo").getAttribute("href"),
+          `http://127.0.0.1:8088/${scenario}/?page=${id}` +
+            (overlap ? "&overlap=1" : ""),
+        );
+      }
+    }
+    await checkLayout("a", false);
+    await layout.locator("#overlap").check();
+    await checkLayout("a", true);
+    await layout.locator("[data-layout=b]").click();
+    await checkLayout("b", true);
+    await layout.locator("#overlap").uncheck();
+    await checkLayout("b", false);
+    await layout.locator("[data-layout=a]").click();
+    await checkLayout("a", false);
     await p.locator("#scope summary").first().click();
     assert.equal(
       await p.evaluate(() => document.documentElement.scrollWidth),

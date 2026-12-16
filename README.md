@@ -76,8 +76,15 @@ plugins: process.env.CSS_CHUNKING === "1" ? [new CssChunkingPlugin()] : [],
 
 在仓库根目录运行 `CSS_CHUNKING=1 pnpm dev --port 8088`。以下两组都使用同一份源码，只切换 `strict`。
 
-1. [文档站](examples/layout)的文章页依次导入 Header、Sidebar、Footer，关于页没有 Sidebar。对比文章页的 [strict](http://127.0.0.1:8088/layout/?page=a) 和 [loose](http://127.0.0.1:8088/layout-loose/?page=a)。页头和页脚合并，CSS 请求从 3 次降到 2 次，组件颜色不变。
-2. [项目 03](examples/03-mixed) 的报名页也少了一次请求。但从 [strict](http://127.0.0.1:8088/mixed/?page=b) 切到 [loose](http://127.0.0.1:8088/mixed-loose/?page=b) 后，禁用灰提前到报名紫之前，「名额已满」变紫。
+### loose 为什么能少发一次请求？
+
+打开[文档站的文章页](http://127.0.0.1:8088/layout/?page=a)，从 strict 切到 [loose](http://127.0.0.1:8088/layout-loose/?page=a)。对照页底每个文件的选择器，页脚和页头合并，CSS 请求从 3 次降到 2 次，颜色不变。
+
+再看[关于页](http://127.0.0.1:8088/layout-loose/?page=b)。这里有 Footer 却没有 Sidebar，于是 loose 推断文章页上 Footer 也可以排在 Sidebar 前面。
+
+回到文章页，勾选「让页脚也使用 `.sidebar`」，再切换模式。相同的 CSS 产物下，[strict 的页脚是灰色](http://127.0.0.1:8088/layout/?page=a&overlap=1)，[loose 的页脚变成绿色](http://127.0.0.1:8088/layout-loose/?page=a&overlap=1)。这次两条规则都匹配页脚，顺序就很重要。
+
+[文档站源码](examples/layout) · [项目 03 的报名按钮（strict）](http://127.0.0.1:8088/mixed/?page=b) · [报名按钮（loose）](http://127.0.0.1:8088/mixed-loose/?page=b)
 
 ## 复核结果
 

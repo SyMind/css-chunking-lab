@@ -484,9 +484,24 @@ h4 {
   margin-top: 12px;
   font-weight: 600;
 }
+
+#layout label {
+  cursor: pointer;
+}
+#layout input {
+  accent-color: var(--teal);
+}
+.layout-preview {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 12px 0;
+  border-top: 1px solid var(--line);
+  font-weight: 650;
+}
 </style></head>
 <body id="top"><header><a href="#top"><b>Rspack</b>　/　CssChunkingPlugin 设计</a><a href="http://127.0.0.1:8080/global/?page=a" target="_blank" rel="noopener"><b>打开 rspack dev ↗</b></a></header>
-<main><aside><nav aria-label="目录"><p>本文目录</p><a href="#s1"><span>01</span>禁用按钮为什么变绿</a><a href="#s2"><span>02</span>JS 和 CSS 的顺序</a><a href="#s3"><span>03</span>全局 CSS 如何分包</a><a href="#s4"><span>04</span>CSS Modules 如何减少请求</a><a href="#s5"><span>05</span>从 strict 到 loose</a><a href="#s6"><span>06</span>分包能解决到哪一步</a><a href="#code"><span>↳</span>实验与源码</a></nav></aside>
+<main><aside><nav aria-label="目录"><p>本文目录</p><a href="#s1"><span>01</span>禁用按钮为什么变绿</a><a href="#s2"><span>02</span>JS 和 CSS 的顺序</a><a href="#s3"><span>03</span>全局 CSS 如何分包</a><a href="#s4"><span>04</span>CSS Modules 如何减少请求</a><a href="#s5"><span>05</span>loose 怎样减少请求</a><a href="#s6"><span>06</span>分包能解决到哪一步</a><a href="#code"><span>↳</span>实验与源码</a></nav></aside>
 <article><div class="intro">CSS CHUNKING　 /　 01</div><h1>为什么 CSS 需要单独的分包算法？</h1>
 <h2 id="s1"><small>01</small>从一个变绿的禁用按钮看分包产物</h2>
 <p>安装依赖后，在仓库根目录开两个终端，各运行一条命令。</p>
@@ -693,95 +708,57 @@ B 匹配的规则   base        → signup → disabled
 </section>
 
 
-<h2 id="s5"><small>05</small>为什么有了 strict，还需要 loose？</h2>
-<p>一个文档站的<a href="../examples/layout/a.js">文章页</a>按页面布局导入三个组件。</p>
+<h2 id="s5"><small>05</small>loose 为什么能比 strict 少发一次 CSS 请求？</h2>
+<p>一个文档站的<a href="../examples/layout/a.js">文章页</a>按布局顺序导入三个组件，每个组件导入一份全局 CSS。</p>
 <pre><code class="language-jsx">import Header from &quot;./Header&quot;
 import Sidebar from &quot;./Sidebar&quot;
 import Footer from &quot;./Footer&quot;
 </code></pre>
-<p>每个组件各自导入一份全局 CSS，分别给自己的元素设置文字颜色。</p>
-<pre><code class="language-css">/* header.css  */ .header  { color: #1e40af; }
-/* sidebar.css */ .sidebar { color: #047857; }
-/* footer.css  */ .footer  { color: #64748b; }
-</code></pre>
-<p><a href="../examples/layout/b.js">关于页</a>也用到了页头和页脚，但没有侧边栏。两页各对应一个异步 chunk，里面的 CSS 顺序如下。</p>
+<p><a href="../examples/layout/b.js">关于页</a>也用页头和页脚，但没有侧栏。两页能把页头和页脚的样式合成一个公共文件吗？</p>
 <pre><code class="language-text">文章页    Header → Sidebar → Footer
 关于页    Header → Footer
 </code></pre>
-<h3>strict 为什么要把页头和页脚拆开？</h3>
-<p>如果只有文章页，三个组件的样式可以按原顺序合在一起。加上关于页后，<code>Header</code> 在两页有了不同的下一项。</p>
-<ul>
-<li><strong>接上 <code>Sidebar</code></strong>，关于页会多加载一份全局样式。两种模式都拒绝。</li>
-<li><strong>接上 <code>Footer</code></strong>，关于页正好是这个顺序，但文章页会跳过 <code>Sidebar</code>。<code>strict</code> 要求在两条序列中都能紧接着往下走，因此拒绝。</li>
-</ul>
-<p>结果是三个组件各占一份 CSS。可这里的导入顺序只是组件在页面上的排列顺序，<code>.sidebar</code> 和 <code>.footer</code> 匹配不同的元素。<strong>即使把页脚样式放到侧边栏样式前面，页面也不会变。</strong></p>
-<h3>loose 怎样省下一次请求？</h3>
-<p>默认模式 <code>loose</code> 从导入顺序推断依赖。<strong>只有在每个包含 <code>Footer</code> 的原始 chunk 里，<code>Sidebar</code> 都出现在它之前，插件才会推断 <code>Footer</code> 依赖 <code>Sidebar</code>。</strong></p>
-<p>关于页有 <code>Footer</code>，却没有 <code>Sidebar</code>。于是 <code>loose</code> 假设文章页的这两份样式也可以调换顺序，让 <code>Footer</code> 提前和 <code>Header</code> 合并。</p>
-<div class="table"><table>
-<thead>
-<tr>
-<th>Rspack 2.3.7 实测</th>
-<th>文章页</th>
-<th>关于页</th>
-</tr>
-</thead>
-<tbody><tr>
-<td><code>strict: true</code></td>
-<td>[Header] → [Sidebar] → [Footer]</td>
-<td>[Header] → [Footer]</td>
-</tr>
-<tr>
-<td><code>strict: false</code>（默认）</td>
-<td>[Header · Footer] → [Sidebar]</td>
-<td>[Header · Footer]</td>
-</tr>
-</tbody></table></div>
-<p>打开文章页的 <a href="http://127.0.0.1:8088/layout/?page=a">strict</a> 和 <a href="http://127.0.0.1:8088/layout-loose/?page=a">loose</a> 版本，对照页底的 CSS 链接。文章页和关于页各少发一次请求，组件颜色都没变。</p>
-<p><strong>这个推断有个盲点。</strong> 页脚能单独使用，并不能证明它和侧边栏同时出现时，样式顺序就无关紧要。</p>
-<h3>同样的推断，为什么会让报名按钮变紫？</h3>
-<p><a href="../examples/03-mixed">项目 03</a> 只把特卖页的配色迁移到 CSS Modules，报名页仍用全局的 <code>signup.css</code>。两种模式都能先合并 <code>base</code> 和局部配色 <code>sale</code>。竖线左侧是已经合并的部分。</p>
-<pre><code class="language-text">特卖页 A    base → sale ┃ disabled
-报名页 B    base        ┃ signup → disabled
+<p>对比文章页的 <a href="http://127.0.0.1:8088/layout/?page=a">strict</a> 和 <a href="http://127.0.0.1:8088/layout-loose/?page=a">loose</a>。两边都启用 CssChunkingPlugin，只改一个选项。</p>
+<pre><code class="language-js">new CssChunkingPlugin({ strict: true })  // strict
+new CssChunkingPlugin({ strict: false }) // loose，默认值
 </code></pre>
-<p>这次 <code>loose</code> 看到 A 使用了 <code>disabled</code>，却没有 <code>signup</code>，于是允许 <code>disabled</code> 提前。和文档站不同，报名页的「名额已满」<strong>同时匹配</strong> <code>signup.css</code> 里的 <code>.action</code> 和 <code>disabled.css</code> 里的 <code>.disabled</code>。禁用灰一旦提前，就会被报名紫覆盖。</p>
-<div class="table"><table>
-<thead>
-<tr>
-<th>报名页 B</th>
-<th>CSS 引用顺序</th>
-<th>「名额已满」</th>
-</tr>
-</thead>
-<tbody><tr>
-<td><a href="http://127.0.0.1:8088/mixed/?page=b">严格模式</a></td>
-<td>[基础 · 局部特卖] → [报名] → [禁用]</td>
-<td>灰 ✓</td>
-</tr>
-<tr>
-<td><a href="http://127.0.0.1:8088/mixed-loose/?page=b">默认模式</a></td>
-<td>[基础 · 局部特卖 · 禁用] → [报名]</td>
-<td>紫 ✗</td>
-</tr>
-</tbody></table></div>
-<section class="lab" id="mixed" aria-label="混合配色下的顺序检查">
-  <div class="kicker">实验 04　/　只切换 strict</div>
-  <p>两组都启用插件。切到 loose，看报名页的禁用灰移到了哪里。</p>
-  <div class="controls" role="group" aria-label="项目 03 的顺序检查">
-    <button data-mixed="strict">strict（严格）</button>
-    <button data-mixed="loose">loose（默认）</button>
+<section class="lab" id="layout" aria-label="文档站的两种 CSS 分包结果">
+  <div class="kicker">实验 04　/　同一份源码，两种分包结果</div>
+  <div class="controls" role="group" aria-label="选择页面">
+    <button data-layout="a">文章页</button>
+    <button data-layout="b">关于页</button>
   </div>
+  <label
+    ><input type="checkbox" id="overlap" /> 让页脚也使用
+    <code>.sidebar</code></label
+  >
   <div aria-live="polite">
+    <p class="imports"></p>
     <div class="twins"></div>
     <p class="detail"></p>
   </div>
 </section>
 
 
-<p>当页面依赖这样的局部顺序时，可以开启严格模式。</p>
-<pre><code class="language-js">new CssChunkingPlugin({ strict: true })
+<h3>strict 保留了什么顺序？</h3>
+<p>关于页的 <code>Header</code> 和 <code>Footer</code> 紧挨着，文章页却在中间插入了 <code>Sidebar</code>。一旦把页头和页脚合成一个文件，文章页就没法把侧栏样式插在中间了。把侧栏也打进去，又会让关于页加载它没导入的全局样式。</p>
+<p>所以 <code>strict</code> 把三份样式分开，文章页请求 3 份 CSS，关于页请求 2 份。</p>
+<h3>loose 凭什么把 Footer 提前？</h3>
+<p><code>loose</code> 假设，<strong>如果 Footer 依赖 Sidebar，那么每个包含 Footer 的原始 chunk 里，都应该先出现 Sidebar。</strong></p>
+<p>关于页有 <code>Footer</code>，却没有 <code>Sidebar</code>。于是插件推断，两者在文章页上的先后顺序也可以放宽。它沿着关于页的导入顺序，把 <code>Footer</code> 接到 <code>Header</code> 后面。</p>
+<pre><code class="language-text">             strict                         loose
+文章页    [Header] → [Sidebar] → [Footer]    [Header · Footer] → [Sidebar]
+关于页    [Header] → [Footer]                [Header · Footer]
 </code></pre>
-<p><code>strict</code> 不允许跳过 B 的 <code>signup</code>，所以<a href="../results/css/mixed/on/981.css">禁用灰</a>单独输出。B 多请求一份 CSS，两种模式下都是 241 B。</p>
+<p>两页各少发一次请求，没有多下载任何规则。侧栏和页脚分别给不同元素设置文字颜色，调换顺序也不影响显示。</p>
+<h3>什么时候这个假设会失效？</h3>
+<p>在文章页勾选「让页脚也使用 <code>.sidebar</code>」。只给页脚加一个类，保持导入和产物不变。</p>
+<pre><code class="language-css">/* sidebar.css */ .sidebar { color: #047857; } /* 绿 */
+/* footer.css  */ .footer  { color: #64748b; } /* 灰 */
+</code></pre>
+<p>现在两条规则都匹配页脚。<a href="http://127.0.0.1:8088/layout/?page=a&overlap=1"><code>strict</code> 下</a>最后匹配的是 <code>.footer</code>，页脚仍是灰色。<a href="http://127.0.0.1:8088/layout-loose/?page=a&overlap=1"><code>loose</code> 下</a>最后匹配的是 <code>.sidebar</code>，页脚变绿。</p>
+<p><strong>Footer 可以单独使用。它和 Sidebar 一起出现时，样式顺序仍然可能很重要。</strong></p>
+<p><a href="../examples/03-mixed">项目 03</a> 的报名按钮也同时匹配配色和禁用态。对比 <a href="http://127.0.0.1:8088/mixed/?page=b">strict</a> 和 <a href="http://127.0.0.1:8088/mixed-loose/?page=b">loose</a>，看看「名额已满」的颜色。</p>
 <h3>相反的顺序无法写进同一份共享文件</h3>
 <p>项目 04 去掉基础和禁用态，让同一个按钮同时使用特卖和报名两个局部类。<a href="../examples/04-reversed/a.js">A</a> 和 <a href="../examples/04-reversed/b.js">B</a> 只调换了导入顺序。</p>
 <pre><code class="language-text">A    sale.module.css   → signup.module.css    绿 → 紫
@@ -957,16 +934,81 @@ options("mode", mode, (value) => {
   mode = value;
   update();
 });
-options("mixed", "strict", (order) =>
-  draw(
-    "mixed",
-    order === "loose" ? "mixed-loose" : "mixed",
-    "on",
-    order === "loose"
-      ? "A 的禁用态正确。B 先加载了禁用灰，随后又被报名紫覆盖。"
-      : "禁用灰单独输出。A 和 B 都能把它放在各自的配色之后。",
-  ),
-);
+function setupLayout() {
+  const section = document.getElementById("layout");
+  const toggle = section.querySelector("#overlap");
+  const twins = section.querySelector(".twins");
+  const names = { header: "页头", sidebar: "侧栏", footer: "页脚" };
+  const tokens = { header: "base", sidebar: "sale", footer: "disabled" };
+  let page = "a";
+
+  function render() {
+    const runs = ["layout", "layout-loose"].map((scenario) =>
+      observed.find((r) => r.scenario === scenario && r.mode === "on"),
+    );
+    const classes = runs[0].pages[page].classes;
+    section.querySelector(".imports").textContent =
+      "导入顺序　" + classes.map((c) => names[c]).join(" → ");
+    twins.replaceChildren();
+    for (const run of runs) {
+      const strict = run.scenario === "layout";
+      const files = run.pages[page].files;
+      const bytes = files.reduce((n, file) => n + run.assets[file], 0);
+      const panel = make("div", "panel");
+      panel.append(
+        make(
+          "h4",
+          "",
+          `${strict ? "strict" : "loose"} · ${files.length} 个请求 · ${bytes} B`,
+        ),
+      );
+      const seq = make("div", "seq");
+      const host = make("div", "layout-preview");
+      const root = host.attachShadow({ mode: "open" });
+      for (const name of files) {
+        if (seq.childElementCount) seq.append(make("span", "arr", "→"));
+        const file = make("span", "file");
+        const group = make("span", "tokens");
+        for (const [, cls] of run.css[name].matchAll(/\.(\w+)\s*\{/g)) {
+          group.append(
+            make("span", "token " + tokens[cls] + "-token", names[cls]),
+          );
+        }
+        file.append(make("span", "filename", name), group);
+        seq.append(file);
+        root.append(make("style", "", run.css[name]));
+      }
+      for (const cls of classes) {
+        const el = make("span", cls, names[cls]);
+        if (cls === "footer" && toggle.checked) el.classList.add("sidebar");
+        root.append(el);
+      }
+      const link = make("a", "open-demo", "打开 rspack dev ↗");
+      link.href =
+        `http://127.0.0.1:8088/${run.scenario}/?page=${page}` +
+        (toggle.checked ? "&overlap=1" : "");
+      link.target = "_blank";
+      link.rel = "noopener";
+      panel.append(seq, host, link);
+      twins.append(panel);
+      const footer = root.querySelector(".footer");
+      const color = words[getComputedStyle(footer).color];
+      footer.append("（" + color + "）");
+    }
+    const change = page === "a" && toggle.checked;
+    section.querySelector(".detail").textContent = change
+      ? "页脚同时匹配两条规则。strict 下灰色在后，loose 下绿色在后。"
+      : page === "b"
+        ? "关于页没有导入侧栏样式。页头和页脚合成一份，省下一个请求。"
+        : "loose 把页脚移到侧栏之前，和页头合并。少发一次请求，颜色不变。";
+  }
+  toggle.onchange = render;
+  options("layout", page, (id) => {
+    page = id;
+    render();
+  });
+}
+setupLayout();
 function setupRuntime() {
   const log = [];
   const common = {

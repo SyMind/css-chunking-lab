@@ -149,16 +149,81 @@ options("mode", mode, (value) => {
   mode = value;
   update();
 });
-options("mixed", "strict", (order) =>
-  draw(
-    "mixed",
-    order === "loose" ? "mixed-loose" : "mixed",
-    "on",
-    order === "loose"
-      ? "A 的禁用态正确。B 先加载了禁用灰，随后又被报名紫覆盖。"
-      : "禁用灰单独输出。A 和 B 都能把它放在各自的配色之后。",
-  ),
-);
+function setupLayout() {
+  const section = document.getElementById("layout");
+  const toggle = section.querySelector("#overlap");
+  const twins = section.querySelector(".twins");
+  const names = { header: "页头", sidebar: "侧栏", footer: "页脚" };
+  const tokens = { header: "base", sidebar: "sale", footer: "disabled" };
+  let page = "a";
+
+  function render() {
+    const runs = ["layout", "layout-loose"].map((scenario) =>
+      observed.find((r) => r.scenario === scenario && r.mode === "on"),
+    );
+    const classes = runs[0].pages[page].classes;
+    section.querySelector(".imports").textContent =
+      "导入顺序　" + classes.map((c) => names[c]).join(" → ");
+    twins.replaceChildren();
+    for (const run of runs) {
+      const strict = run.scenario === "layout";
+      const files = run.pages[page].files;
+      const bytes = files.reduce((n, file) => n + run.assets[file], 0);
+      const panel = make("div", "panel");
+      panel.append(
+        make(
+          "h4",
+          "",
+          `${strict ? "strict" : "loose"} · ${files.length} 个请求 · ${bytes} B`,
+        ),
+      );
+      const seq = make("div", "seq");
+      const host = make("div", "layout-preview");
+      const root = host.attachShadow({ mode: "open" });
+      for (const name of files) {
+        if (seq.childElementCount) seq.append(make("span", "arr", "→"));
+        const file = make("span", "file");
+        const group = make("span", "tokens");
+        for (const [, cls] of run.css[name].matchAll(/\.(\w+)\s*\{/g)) {
+          group.append(
+            make("span", "token " + tokens[cls] + "-token", names[cls]),
+          );
+        }
+        file.append(make("span", "filename", name), group);
+        seq.append(file);
+        root.append(make("style", "", run.css[name]));
+      }
+      for (const cls of classes) {
+        const el = make("span", cls, names[cls]);
+        if (cls === "footer" && toggle.checked) el.classList.add("sidebar");
+        root.append(el);
+      }
+      const link = make("a", "open-demo", "打开 rspack dev ↗");
+      link.href =
+        `http://127.0.0.1:8088/${run.scenario}/?page=${page}` +
+        (toggle.checked ? "&overlap=1" : "");
+      link.target = "_blank";
+      link.rel = "noopener";
+      panel.append(seq, host, link);
+      twins.append(panel);
+      const footer = root.querySelector(".footer");
+      const color = words[getComputedStyle(footer).color];
+      footer.append("（" + color + "）");
+    }
+    const change = page === "a" && toggle.checked;
+    section.querySelector(".detail").textContent = change
+      ? "页脚同时匹配两条规则。strict 下灰色在后，loose 下绿色在后。"
+      : page === "b"
+        ? "关于页没有导入侧栏样式。页头和页脚合成一份，省下一个请求。"
+        : "loose 把页脚移到侧栏之前，和页头合并。少发一次请求，颜色不变。";
+  }
+  toggle.onchange = render;
+  options("layout", page, (id) => {
+    page = id;
+    render();
+  });
+}
+setupLayout();
 function setupRuntime() {
   const log = [];
   const common = {

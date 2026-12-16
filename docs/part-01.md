@@ -179,9 +179,9 @@ B 匹配的规则   base        → signup → disabled
 
 <!-- scope-demo -->
 
-## 5. 为什么有了 strict，还需要 loose？
+## 5. loose 为什么能比 strict 少发一次 CSS 请求？
 
-一个文档站的[文章页](../examples/layout/a.js)按页面布局导入三个组件。
+一个文档站的[文章页](../examples/layout/a.js)按布局顺序导入三个组件，每个组件导入一份全局 CSS。
 
 ```jsx
 import Header from "./Header"
@@ -189,70 +189,56 @@ import Sidebar from "./Sidebar"
 import Footer from "./Footer"
 ```
 
-每个组件各自导入一份全局 CSS，分别给自己的元素设置文字颜色。
-
-```css
-/* header.css  */ .header  { color: #1e40af; }
-/* sidebar.css */ .sidebar { color: #047857; }
-/* footer.css  */ .footer  { color: #64748b; }
-```
-
-[关于页](../examples/layout/b.js)也用到了页头和页脚，但没有侧边栏。两页各对应一个异步 chunk，里面的 CSS 顺序如下。
+[关于页](../examples/layout/b.js)也用页头和页脚，但没有侧栏。两页能把页头和页脚的样式合成一个公共文件吗？
 
 ```text
 文章页    Header → Sidebar → Footer
 关于页    Header → Footer
 ```
 
-### strict 为什么要把页头和页脚拆开？
-
-如果只有文章页，三个组件的样式可以按原顺序合在一起。加上关于页后，`Header` 在两页有了不同的下一项。
-
-- **接上 `Sidebar`**，关于页会多加载一份全局样式。两种模式都拒绝。
-- **接上 `Footer`**，关于页正好是这个顺序，但文章页会跳过 `Sidebar`。`strict` 要求在两条序列中都能紧接着往下走，因此拒绝。
-
-结果是三个组件各占一份 CSS。可这里的导入顺序只是组件在页面上的排列顺序，`.sidebar` 和 `.footer` 匹配不同的元素。**即使把页脚样式放到侧边栏样式前面，页面也不会变。**
-
-### loose 怎样省下一次请求？
-
-默认模式 `loose` 从导入顺序推断依赖。**只有在每个包含 `Footer` 的原始 chunk 里，`Sidebar` 都出现在它之前，插件才会推断 `Footer` 依赖 `Sidebar`。**
-
-关于页有 `Footer`，却没有 `Sidebar`。于是 `loose` 假设文章页的这两份样式也可以调换顺序，让 `Footer` 提前和 `Header` 合并。
-
-| Rspack 2.3.7 实测 | 文章页 | 关于页 |
-| --- | --- | --- |
-| `strict: true` | [Header] → [Sidebar] → [Footer] | [Header] → [Footer] |
-| `strict: false`（默认） | [Header · Footer] → [Sidebar] | [Header · Footer] |
-
-打开文章页的 [strict](http://127.0.0.1:8088/layout/?page=a) 和 [loose](http://127.0.0.1:8088/layout-loose/?page=a) 版本，对照页底的 CSS 链接。文章页和关于页各少发一次请求，组件颜色都没变。
-
-**这个推断有个盲点。** 页脚能单独使用，并不能证明它和侧边栏同时出现时，样式顺序就无关紧要。
-
-### 同样的推断，为什么会让报名按钮变紫？
-
-[项目 03](../examples/03-mixed) 只把特卖页的配色迁移到 CSS Modules，报名页仍用全局的 `signup.css`。两种模式都能先合并 `base` 和局部配色 `sale`。竖线左侧是已经合并的部分。
-
-```text
-特卖页 A    base → sale ┃ disabled
-报名页 B    base        ┃ signup → disabled
-```
-
-这次 `loose` 看到 A 使用了 `disabled`，却没有 `signup`，于是允许 `disabled` 提前。和文档站不同，报名页的「名额已满」**同时匹配** `signup.css` 里的 `.action` 和 `disabled.css` 里的 `.disabled`。禁用灰一旦提前，就会被报名紫覆盖。
-
-| 报名页 B | CSS 引用顺序 | 「名额已满」 |
-| --- | --- | --- |
-| [严格模式](http://127.0.0.1:8088/mixed/?page=b) | [基础 · 局部特卖] → [报名] → [禁用] | 灰 ✓ |
-| [默认模式](http://127.0.0.1:8088/mixed-loose/?page=b) | [基础 · 局部特卖 · 禁用] → [报名] | 紫 ✗ |
-
-<!-- mixed-demo -->
-
-当页面依赖这样的局部顺序时，可以开启严格模式。
+对比文章页的 [strict](http://127.0.0.1:8088/layout/?page=a) 和 [loose](http://127.0.0.1:8088/layout-loose/?page=a)。两边都启用 CssChunkingPlugin，只改一个选项。
 
 ```js
-new CssChunkingPlugin({ strict: true })
+new CssChunkingPlugin({ strict: true })  // strict
+new CssChunkingPlugin({ strict: false }) // loose，默认值
 ```
 
-`strict` 不允许跳过 B 的 `signup`，所以[禁用灰](../results/css/mixed/on/981.css)单独输出。B 多请求一份 CSS，两种模式下都是 241 B。
+<!-- layout-demo -->
+
+### strict 保留了什么顺序？
+
+关于页的 `Header` 和 `Footer` 紧挨着，文章页却在中间插入了 `Sidebar`。一旦把页头和页脚合成一个文件，文章页就没法把侧栏样式插在中间了。把侧栏也打进去，又会让关于页加载它没导入的全局样式。
+
+所以 `strict` 把三份样式分开，文章页请求 3 份 CSS，关于页请求 2 份。
+
+### loose 凭什么把 Footer 提前？
+
+`loose` 假设，**如果 Footer 依赖 Sidebar，那么每个包含 Footer 的原始 chunk 里，都应该先出现 Sidebar。**
+
+关于页有 `Footer`，却没有 `Sidebar`。于是插件推断，两者在文章页上的先后顺序也可以放宽。它沿着关于页的导入顺序，把 `Footer` 接到 `Header` 后面。
+
+```text
+             strict                         loose
+文章页    [Header] → [Sidebar] → [Footer]    [Header · Footer] → [Sidebar]
+关于页    [Header] → [Footer]                [Header · Footer]
+```
+
+两页各少发一次请求，没有多下载任何规则。侧栏和页脚分别给不同元素设置文字颜色，调换顺序也不影响显示。
+
+### 什么时候这个假设会失效？
+
+在文章页勾选「让页脚也使用 `.sidebar`」。只给页脚加一个类，保持导入和产物不变。
+
+```css
+/* sidebar.css */ .sidebar { color: #047857; } /* 绿 */
+/* footer.css  */ .footer  { color: #64748b; } /* 灰 */
+```
+
+现在两条规则都匹配页脚。[`strict` 下](http://127.0.0.1:8088/layout/?page=a&overlap=1)最后匹配的是 `.footer`，页脚仍是灰色。[`loose` 下](http://127.0.0.1:8088/layout-loose/?page=a&overlap=1)最后匹配的是 `.sidebar`，页脚变绿。
+
+**Footer 可以单独使用。它和 Sidebar 一起出现时，样式顺序仍然可能很重要。**
+
+[项目 03](../examples/03-mixed) 的报名按钮也同时匹配配色和禁用态。对比 [strict](http://127.0.0.1:8088/mixed/?page=b) 和 [loose](http://127.0.0.1:8088/mixed-loose/?page=b)，看看「名额已满」的颜色。
 
 ### 相反的顺序无法写进同一份共享文件
 

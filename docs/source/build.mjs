@@ -7,7 +7,7 @@ const nav = [
   "JS 和 CSS 的顺序",
   "全局 CSS 如何分包",
   "CSS Modules 如何减少请求",
-  "从 strict 到 loose",
+  "loose 怎样减少请求",
   "分包能解决到哪一步",
 ];
 let idx = 0;
@@ -24,7 +24,7 @@ const body = marked
   .replace("<!-- split-demo -->", () => read("split.html"))
   .replace("<!-- runtime-demo -->", () => read("runtime.html"))
   .replace("<!-- scope-demo -->", () => read("scope.html"))
-  .replace("<!-- mixed-demo -->", () => read("mixed.html"))
+  .replace("<!-- layout-demo -->", () => read("layout.html"))
   .replace("<h3>实验与源码</h3>", '<h3 id="code">实验与源码</h3>');
 if (idx !== nav.length) throw Error("unexpected heading count");
 const toc = nav
