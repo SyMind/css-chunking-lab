@@ -127,19 +127,6 @@ A、B 共用    [base → sale → signup → disabled]
 
 代价是额外下载。项目 02 开启插件后，A 从 2 份 CSS 减到 1 份，体积从 202 B 增至 245 B。多出的 43 B 就是 B 的配色。
 
-### 为什么同一个模块只分配一次？
-
-假设购买组件和优惠券组件都导入了 `base.module.css`。如果各自打包一份，展开优惠券就可能改变购买按钮的颜色。
-
-```text
-展开前    [基础蓝 → 特卖绿]              购买按钮是绿色
-展开后    [基础蓝 → 特卖绿] → [基础蓝]   购买按钮变蓝
-```
-
-两个组件拿到的是同一个局部类名 `ui_base`。JS 可以缓存模块的导出值，浏览器仍会让第二份 `.ui_base` 参与层叠。
-
-插件把已分组的模块从待选集合中移除。其他组件需要它时，直接引用同一份 CSS 文件。
-
 ## 4. 哪些问题还会发生，为什么？
 
 ### 混合样式需要更严格的顺序检查
@@ -199,4 +186,4 @@ B    signup.module.css → sale.module.css      紫 → 绿
 
 两个开发服务器运行时，执行 `npm run check:dev` 核对各页的样式表内容、顺序和按钮颜色。执行 `npm run reproduce` 可重建 4 个项目开关前后的 8 组生产产物，并用 Chrome 验证 16 个独立页面。
 
-完整源码在 `examples/`，CSS 产物在 `results/css/`，逐页实测记录在 `results/rspack-results.json`。JS 模块调用、展开优惠券和合并两页配色是用于解释原理的假设场景，未计入 Rspack 构建结果。
+完整源码在 `examples/`，CSS 产物在 `results/css/`，逐页实测记录在 `results/rspack-results.json`。JS 模块调用和合并两页配色是用于解释原理的假设场景，未计入 Rspack 构建结果。
