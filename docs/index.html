@@ -232,17 +232,13 @@ button[aria-pressed="true"] {
   color: white;
   border-color: transparent;
 }
-.history {
-  margin: 18px 0 10px;
-  color: var(--dim);
-  font-weight: 600;
-}
 .twins {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 12px;
 }
 .panel {
+  min-width: 0;
   border: 1px solid #d1e2df;
   padding: 15px;
   border-radius: 8px;
@@ -292,36 +288,47 @@ h4 {
   border-radius: 3px;
 }
 .base-token {
-  color: #962831;
-  background: #ffebed;
+  color: #1e40af;
+  background: #dbeafe;
 }
 .sale-token {
-  color: #0f6337;
-  background: #e2f4e8;
+  color: #065f46;
+  background: #d1fae5;
 }
-.member-token {
-  color: #874609;
-  background: #fff0db;
+.signup-token {
+  color: #5b21b6;
+  background: #ede9fe;
 }
-.theme-token {
-  color: #23489b;
-  background: #e5edff;
+.disabled-token {
+  color: #334155;
+  background: #e2e8f0;
+}
+.panel summary {
+  font-size: 13px;
+  color: var(--teal);
+  cursor: pointer;
+}
+.panel pre {
+  font-size: 12px;
+  line-height: 1.7;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  margin: 8px 0;
+  padding: 10px;
+}
+.panel details {
+  margin-top: 10px;
 }
 .row {
-  display: grid;
-  grid-template-columns: 5em auto auto;
+  display: flex;
+  justify-content: space-between;
   align-items: center;
-  padding: 6px 0;
+  gap: 4px;
+  padding: 8px 0;
   border-top: 1px solid var(--line);
   font-size: 14px;
 }
-.row strong {
-  font-size: 21px;
-  font-weight: 750;
-  letter-spacing: 0;
-}
 .row span:last-child {
-  justify-self: end;
   font-weight: 600;
 }
 .ok {
@@ -449,530 +456,426 @@ h4 {
 }
 </style></head>
 <body id="top"><header><a href="#top"><b>Rspack</b>　/　CssChunkingPlugin 设计</a><span>第一篇　·　问题与约束</span></header>
-<main><aside><nav aria-label="目录"><p>本文目录</p><a href="#s1"><span>01</span>两个动态入口</a><a href="#s2"><span>02</span>只切换一个插件</a><a href="#s3"><span>03</span>抽公共包的限制</a><a href="#s4"><span>04</span>切页后为什么排错</a><a href="#s5"><span>05</span>怎样验收分包结果</a><a href="#code"><span>↳</span>实验与源码</a></nav></aside>
+<main><aside><nav aria-label="目录"><p>本文目录</p><a href="#s1"><span>01</span>两个独立页面</a><a href="#s2"><span>02</span>两种错误的合并</a><a href="#s3"><span>03</span>插件怎样保留顺序</a><a href="#s4"><span>04</span>换成 CSS Modules</a><a href="#s5"><span>05</span>怎样验收分包结果</a><a href="#code"><span>↳</span>实验与源码</a></nav></aside>
 <article><div class="intro">CSS CHUNKING　 /　 01</div><h1>为什么 CSS 需要<br>单独的分包算法？</h1>
-<p>打开促销页，普通价是绿色。切到会员页，再回到促销页，普通价却成了红色。刷新一下，又绿了。</p>
-<p>用 Rspack 把同一份代码构建两次，第二次只多加一个 <code>CssChunkingPlugin</code>。普通价恢复正常了，可是进入会员页时，另一行贵宾价却变错了。</p>
-<p>这两处变化都能从分包结果里找到线索。我们先看输入，再逐个展开浏览器实际加载的 CSS 文件。</p>
-<h2 id="s1"><small>01</small>用两个动态入口模拟切页</h2>
-<p>整个应用只有一个 HTML 文档。点击按钮时，JavaScript 通过 <code>import()</code> 加载对应模块，替换页面上的两行价格。样式表的加载和复用都交给 Rspack 生成的运行时。</p>
-<pre><code class="language-js">// index.js，省略按钮绑定和 DOM 更新
-const load = {
-  a: () =&gt; import(&quot;./a.js&quot;),
-  b: () =&gt; import(&quot;./b.js&quot;),
-}
-</code></pre>
-<p>A 是促销页，B 是会员页。它们共用基础和贵宾主题，只有中间的样式不同。</p>
-<pre><code class="language-js">// a.js
-import &quot;./base.css&quot;
+<p>特卖页的「立即购买」是绿色，报名页的「立即报名」是紫色。商品售罄、名额已满时，两个按钮都要变灰。现在想让两个页面共享按钮的 CSS，哪些规则可以放进同一个文件？</p>
+<p>我们只用 Rspack 构建两个独立的 HTML。每次都在全新的浏览器环境里打开其中一页。即使另一个页面从未打开过，分包方式也可能改变眼前的颜色。</p>
+<h2 id="s1"><small>01</small>两个页面共用一个按钮</h2>
+<p>组件库提供一个 <code>Button</code>。它有自己的基础样式，同时允许调用方通过 <code>className</code> 传入页面配色和禁用态。这种写法很常见，最后生效的颜色取决于同一个按钮上匹配的几条规则。</p>
+<p>先看两个入口。A 和 B 的导入只差中间那一行。下方省略把按钮插入文档的代码。</p>
+<pre><code class="language-js">// a.js · 特卖页
+import { Button } from &quot;./Button.js&quot;  // 内部导入 base.module.css
 import &quot;./sale.css&quot;
-import &quot;./theme.css&quot;
-export const priceClass = &quot;price sale&quot;
+import { disabled } from &quot;./disabled.module.css&quot;
+
+Button(&quot;立即购买&quot;, &quot;action&quot;)
+Button(&quot;已售罄&quot;, &quot;action &quot; + disabled, true)
 </code></pre>
-<pre><code class="language-js">// b.js
-import &quot;./base.css&quot;
-import &quot;./member.css&quot;
-import &quot;./theme.css&quot;
-export const priceClass = &quot;price member&quot;
+<pre><code class="language-js">// b.js · 报名页
+import { Button } from &quot;./Button.js&quot;
+import &quot;./signup.css&quot;
+import { disabled } from &quot;./disabled.module.css&quot;
+
+Button(&quot;立即报名&quot;, &quot;action&quot;)
+Button(&quot;名额已满&quot;, &quot;action &quot; + disabled, true)
 </code></pre>
-<p>四个输入模块各有一条规则。</p>
-<pre><code class="language-css">/* base.css   */ .price  { color: red; }
-/* sale.css   */ .sale   { color: green; }
-/* member.css */ .member { color: orange; }
-/* theme.css  */ .vip    { color: blue; }
+<p>把生成的 CSS 摊开，只看背景色。基础和禁用态来自 CSS Modules，本例把生成的局部类名设成易读的 <code>ui_*</code>。两个页面的配色各自使用同一个全局类名 <code>.action</code>。</p>
+<pre><code class="language-css">/* base.module.css      */ .ui_base     { background-color: #1e40af; } /* 蓝 */
+/* sale.css             */ .action      { background-color: #047857; } /* 绿 */
+/* signup.css           */ .action      { background-color: #7c3aed; } /* 紫 */
+/* disabled.module.css  */ .ui_disabled { background-color: #64748b; } /* 灰 */
 </code></pre>
-<p>以 A 为例，两行价格只相差一个 <code>vip</code> 类。</p>
-<pre><code class="language-html">&lt;p class=&quot;price sale&quot;&gt;普通价 ¥99&lt;/p&gt;
-&lt;p class=&quot;price sale vip&quot;&gt;贵宾价 ¥79&lt;/p&gt;
+<p>A 中的两个按钮最终长这样。</p>
+<pre><code class="language-html">&lt;button class=&quot;ui_base action&quot;&gt;立即购买&lt;/button&gt;
+&lt;button class=&quot;ui_base action ui_disabled&quot; disabled&gt;已售罄&lt;/button&gt;
 </code></pre>
-<p>四条规则都是普通的单类选择器，来源、重要性和优先级相同，没有层叠层等其他区别。对于同一元素的 <code>color</code>，最后一条匹配的声明生效。</p>
+<p>这几条声明的来源、重要性、层叠层和选择器优先级相同，最后匹配的背景色胜出。读的时候，先按 HTML 中样式表的顺序展开文件，再沿着文件从上往下读。调换 <code>class</code> 属性里的单词顺序不会改变结果。</p>
 <div class="table"><table>
 <thead>
 <tr>
-<th>页面</th>
-<th>普通价命中的规则</th>
-<th>贵宾价命中的规则</th>
+<th>独立打开</th>
+<th>可用按钮</th>
+<th>禁用按钮</th>
 </tr>
 </thead>
 <tbody><tr>
-<td>A · 促销页</td>
-<td>红 → <strong>绿</strong></td>
-<td>红 → 绿 → <strong>蓝</strong></td>
+<td>A · 特卖</td>
+<td>基础蓝 → <strong>特卖绿</strong></td>
+<td>基础蓝 → 特卖绿 → <strong>灰</strong></td>
 </tr>
 <tr>
-<td>B · 会员页</td>
-<td>红 → <strong>橙</strong></td>
-<td>红 → 橙 → <strong>蓝</strong></td>
+<td>B · 报名</td>
+<td>基础蓝 → <strong>报名紫</strong></td>
+<td>基础蓝 → 报名紫 → <strong>灰</strong></td>
 </tr>
 </tbody></table></div>
-<p>后面的例子都可以用同一种方法读。按 <code>&lt;link&gt;</code> 在文档中的位置把 CSS 文件依次展开，划掉不匹配当前元素的规则，再看最后一个颜色。这里的顺序由样式表位置和文件内部的规则顺序决定。交换 HTML 中的类名顺序不会改变结果。</p>
-<h2 id="s2"><small>02</small>只切换 CssChunkingPlugin，产物有什么区别？</h2>
-<p>两次构建都使用 Rspack 2.3.7 的原生 CSS、生产模式和默认 SplitChunks 配置。为方便阅读，关闭压缩。下面是唯一影响分包的配置差异。</p>
-<pre><code class="language-diff"> plugins: [
-   new rspack.HtmlRspackPlugin({ template: &quot;./index.html&quot; }),
-+  new rspack.experiments.CssChunkingPlugin(),
- ]
+<p>如果只有「基础 → 页面配色」，抽出基础样式放在最前面就够了。加上两页共享的禁用态后，一页独有的规则必须插到两段公共样式中间。这才是本例的难点。</p>
+<h2 id="s2"><small>02</small>两种看似合理的分包，分别错在哪？</h2>
+<p>先关闭插件，使用默认 SplitChunks。这个小例子中，Rspack 生成两份完整的 CSS。一个方框表示一份文件。</p>
+<pre><code class="language-text">a.html    [ 基础 · 特卖 · 禁用 ]
+b.html    [ 基础 · 报名 · 禁用 ]
 </code></pre>
-<h3>关闭插件，每个页面带一套完整样式</h3>
-<p>在这个小例子里，默认 SplitChunks 没有抽走共享的 CSS。下文一对方括号代表一份输出文件，里面按出现顺序写出原始模块名。</p>
-<pre><code class="language-text">a.css   [ base · sale   · theme ]
-b.css   [ base · member · theme ]
-</code></pre>
-<p>第一次打开 A，只需加载 a.css，普通价是绿色。现在点击 B，再返回 A。</p>
-<div class="table"><table>
-<thead>
-<tr>
-<th>操作</th>
-<th>样式表顺序</th>
-<th>当前普通价命中的规则</th>
-<th>结果</th>
-</tr>
-</thead>
-<tbody><tr>
-<td>打开 A</td>
-<td>a.css</td>
-<td>base → sale</td>
-<td>绿</td>
-</tr>
-<tr>
-<td>进入 B</td>
-<td>a.css → b.css</td>
-<td>base → base → member</td>
-<td>橙</td>
-</tr>
-<tr>
-<td>回到 A</td>
-<td>a.css → b.css</td>
-<td>base → sale → base</td>
-<td><strong>红 ✗</strong></td>
-</tr>
-</tbody></table></div>
-<p>返回时，A 的元素已经重新创建。B 的 <code>.member</code> 匹配不到它，但 <strong>b.css 里还有一份 <code>.price</code></strong>。这条红色规则在 <code>.sale</code> 后面。再次导入 A 时，运行时复用已加载的文件，a.css 仍然排在前面。</p>
-<p>这说明重复的代价不止是多传几行 CSS。相同规则如果出现在新的位置，就有机会再次覆盖前面的声明。</p>
-<h3>开启插件，两页共享同一份基础样式</h3>
-<p>下面是本次构建的真实文件名。数字是 chunk ID，其他版本或工程的编号可能不同。</p>
-<div class="table"><table>
-<thead>
-<tr>
-<th>文件</th>
-<th>内容</th>
-<th>使用页面</th>
-</tr>
-</thead>
-<tbody><tr>
-<td><code>254.css</code></td>
-<td>base · 红</td>
-<td>A、B</td>
-</tr>
-<tr>
-<td><code>216.css</code></td>
-<td>sale · 绿</td>
-<td>A</td>
-</tr>
-<tr>
-<td><code>873.css</code></td>
-<td>member · 橙</td>
-<td>B</td>
-</tr>
-<tr>
-<td><code>52.css</code></td>
-<td>theme · 蓝</td>
-<td>A、B</td>
-</tr>
-</tbody></table></div>
-<p>按两个页面分别直达时的引用顺序展开，可以看到中间的文件不同。</p>
-<pre><code class="language-text">A    254.css → 216.css → 52.css    [ base ] → [ sale   ] → [ theme ]
-B    254.css → 873.css → 52.css    [ base ] → [ member ] → [ theme ]
-</code></pre>
-<p>现在再走一次 A → B → A。第一次有了 base、sale、theme，进入 B 时只需追加 member。回到 A 时，member 匹配不到普通价，base 也没有第二份。最后命中的规则又是 sale，普通价恢复绿色。</p>
-<p>这就是<strong>模块唯一性</strong>在本例中的价值。同一个 CSS 输入模块只归属一份输出文件，多个加载它的页面共用这份文件。这里的模块也包括普通 CSS 文件。CSS Modules 的局部类名解决的是另一个问题，它限制哪些元素能匹配这条规则。</p>
-<h3>文件变多了，为什么总体积却变小了？</h3>
-<div class="table"><table>
-<thead>
-<tr>
-<th>本次生产构建</th>
-<th align="right">关闭插件</th>
-<th align="right">开启插件</th>
-<th align="right">变化</th>
-</tr>
-</thead>
-<tbody><tr>
-<td>全部 CSS 文件数</td>
-<td align="right">2</td>
-<td align="right">4</td>
-<td align="right">+2</td>
-</tr>
-<tr>
-<td>输入模块在产物中的出现次数</td>
-<td align="right">6</td>
-<td align="right">4</td>
-<td align="right">−2</td>
-</tr>
-<tr>
-<td>全部 CSS 原始字节</td>
-<td align="right">147 B</td>
-<td align="right">100 B</td>
-<td align="right">−47 B</td>
-</tr>
-<tr>
-<td>直达 A 引用的文件数</td>
-<td align="right">1</td>
-<td align="right">3</td>
-<td align="right">+2</td>
-</tr>
-<tr>
-<td>直达 A 的 CSS 原始字节</td>
-<td align="right">72 B</td>
-<td align="right">72 B</td>
-<td align="right">0 B</td>
-</tr>
-<tr>
-<td>A → B 新增的 CSS 原始字节</td>
-<td align="right">75 B</td>
-<td align="right">28 B</td>
-<td align="right">−47 B</td>
-</tr>
-</tbody></table></div>
-<p>少掉的 47 B 恰好是第二份 base 和 theme。A 首次打开仍然需要同样的三条规则，节省发生在接着进入 B 的时候。这里统计的是未压缩文件字节，不包含网络开销。</p>
-<p>如果把 base 和 theme 打进同一个公共文件，能否既消除重复，又把每页的引用从 3 份降到 2 份？</p>
-<h2 id="s3"><small>03</small>为什么 SplitChunks 抽出公共包还不够？</h2>
-<p>再做一个独立对照。关闭 CssChunkingPlugin，给通用 SplitChunks 配置一条显式的缓存组规则。两个页面都需要的 CSS 放进 common.css。</p>
-<pre><code class="language-js">optimization: {
-  splitChunks: {
-    cacheGroups: {
-      default: false,
-      defaultVendors: false,
-      commonCSS: {
-        test: /\.css$/,
-        chunks: &quot;all&quot;,
-        minChunks: 2,
-        name: &quot;common&quot;,
-        enforce: true,
-      },
-    },
-  },
+<p>两页都正确，代价是基础和禁用态各出现了两次。我们试两种常见的去重办法。下面两组都手动配置了 SplitChunks，区别在于哪些模块被抽走。</p>
+<h3>办法一，把所有 CSS 合成一份</h3>
+<p>用一个固定名字的缓存组收集所有 CSS，两个 HTML 都只引用 <code>all.css</code>。</p>
+<pre><code class="language-js">// optimization.splitChunks.cacheGroups 中的自定义分组
+css: {
+  test: /\.css$/,
+  chunks: &quot;all&quot;,
+  name: &quot;all&quot;,
+  minChunks: 1,
+  enforce: true,
 }
 </code></pre>
-<p>本次确实只生成三份 CSS，合计也是 100 B。这里要区分默认行为和手动配置，下面这个结果来自上面的强制抽取规则。</p>
-<pre><code class="language-text">common.css    [ base · theme ]
-a.css         [ sale ]
-b.css         [ member ]
+<pre><code class="language-text">a.html ─┐
+        ├── [ 基础 · 特卖 · 报名 · 禁用 ]
+b.html ─┘
 </code></pre>
-<p>先看刚打开 A 时的两行价格。普通价要绿，sale 必须排在 base 之后。贵宾价要蓝，sale 又必须排在 theme 之前。</p>
+<p>只打开 A。购买按钮同时匹配两条 <code>.action</code>，后面的紫色覆盖了绿色。<strong>A 根本没导入报名样式，却加载了 B 的全局规则。</strong> 如果交换这两条规则，错误就会转移到 B。第一条约束是控制每页能加载哪些规则。</p>
+<h3>办法二，只把两页都用到的 CSS 抽出来</h3>
+<p>把缓存组改为 <code>name: &quot;common&quot;</code> 和 <code>minChunks: 2</code>，只把基础和禁用态抽进 <code>common.css</code>。两个页面的配色终于隔离了。</p>
+<pre><code class="language-text">a.html    [ 基础 · 禁用 ] → [ 特卖 ]
+b.html    [ 基础 · 禁用 ] → [ 报名 ]
+</code></pre>
+<p>现在只看 A 的「已售罄」。它先变灰，接着又被特卖绿覆盖。按钮在功能上仍然禁用，外观却和「立即购买」一样。</p>
+<p>试着把公共文件移到最后，能解决吗？</p>
 <div class="table"><table>
 <thead>
 <tr>
 <th>A 的文件顺序</th>
-<th>展开后的规则</th>
-<th>普通价应为绿</th>
-<th>贵宾价应为蓝</th>
+<th>可用按钮</th>
+<th>禁用按钮</th>
 </tr>
 </thead>
 <tbody><tr>
-<td>common.css → a.css，实测</td>
-<td>base → theme → sale</td>
+<td>公共 → 特卖，实际构建</td>
 <td>绿 ✓</td>
 <td>绿 ✗</td>
 </tr>
 <tr>
-<td>a.css → common.css，手动交换</td>
-<td>sale → base → theme</td>
-<td>红 ✗</td>
-<td>蓝 ✓</td>
+<td>特卖 → 公共，手动交换</td>
+<td>蓝 ✗</td>
+<td>灰 ✓</td>
 </tr>
 <tr>
-<td>插件把公共模块拆开</td>
-<td>base → sale → theme</td>
+<td>基础 → 特卖 → 禁用</td>
 <td>绿 ✓</td>
-<td>蓝 ✓</td>
+<td>灰 ✓</td>
 </tr>
 </tbody></table></div>
-<section class="lab" id="split-demo" aria-label="调整公共文件顺序">
-  <div class="kicker">实验 01　/　给促销页排一次序</div>
-  <p>每个方框代表一份 CSS。试着让普通价为绿色，贵宾价为蓝色。</p>
-  <div class="controls" role="group" aria-label="页面 A 的分包方式">
-    <button data-order="off">默认 SplitChunks</button>
-    <button data-order="common">强制抽公共包</button>
+<section class="lab" id="split" aria-label="比较独立入口的分包">
+  <div class="kicker">实验 01　/　同一份源码，改变文件分组</div>
+  <p>每个方框是一份 CSS。先看「立即购买」，再看两个灰色禁用按钮。</p>
+  <div class="controls" role="group" aria-label="选择分包方式">
+    <button data-order="off">关闭插件</button>
+    <button data-order="all">全部合并</button>
+    <button data-order="common">只抽公共包</button>
     <button data-order="reverse">交换公共包位置</button>
-    <button data-order="on">开启 CSS 分包插件</button>
-  </div>
-  <div class="panel" id="split" aria-live="polite"></div>
-  <p class="detail" id="split-tip"></p>
-  <small
-    >文件名与分组取自 Rspack
-    构建结果。「交换公共包位置」仅在演示中改变两个文件的排列。</small
-  >
-</section>
-
-
-<p><strong>一旦把 base 和 theme 封进同一个文件，sale 就失去了插在两者中间的位置。</strong> 调换文件只能把 sale 移到最前或者最后。</p>
-<p>为什么 JavaScript 往往可以这样抽取？典型的 Rspack JavaScript chunk 将模块工厂注册到运行时，运行时仍能按依赖执行顺序，先调用一个公共模块，再调用页面模块，最后调用另一个公共模块。独立 CSS 文件生效时，文件中的规则一起参与层叠，浏览器没有保留这样的模块调用点。</p>
-<p><code>minChunks: 2</code> 能找到两页共用的模块。要判断它们能不能合并，还得知道其他模块是否必须排在它们中间。手工给基础和主题分别配置缓存组也可以保留这个位置。CSS 专用算法需要从各个入口的顺序中自动发现这种限制。</p>
-<h2 id="s4"><small>04</small>为什么每页单独打开正确，切过去却仍然排错？</h2>
-<p>回到开启插件的结果。刚才我们只验证了返回 A 后普通价恢复绿色。再看中间那一步，<strong>从 A 进入 B 时，贵宾价应该是什么颜色？</strong></p>
-<pre><code class="language-text">直接打开 B    [ base ] → [ member ] → [ theme ]
-从 A 进入 B   [ base ] → [ sale ] → [ theme ] → [ member ]
-</code></pre>
-<p>在第二行划掉 B 不匹配的 sale，剩下 base → theme → member。最后命中的是橙色的 member。同一份 B 页面，直达时贵宾价是蓝色，从 A 进入时却是橙色。</p>
-<p>这里有两种顺序。构建器为单独打开 B 保留了正确的加载顺序。切换页面时，运行时复用了之前加载的 theme，只把新来的 member 加到末尾。它们在文档里的实际顺序就变了。</p>
-<section class="lab" id="nav-demo" aria-label="比较两次 Rspack 构建的样式表">
-  <div class="kicker">实验 02　/　开关插件，回放同一条访问路径</div>
-  <p>先看 A → B 时的贵宾价，再看返回 A 后的普通价。左侧始终关闭插件。</p>
-  <div class="controls" role="group" aria-label="选择访问路径">
-    <button data-seq="a">直达 A</button><button data-seq="b">直达 B</button>
-    <button data-seq="ab">A → B</button
-    ><button data-seq="aba">A → B → A</button>
-    <button data-seq="ba">B → A</button
-    ><button data-seq="bab">B → A → B</button>
-  </div>
-  <div class="controls" role="group" aria-label="右侧配置">
-    <button data-mode="on">默认插件</button
-    ><button data-mode="strict">strict</button>
-    <button data-mode="common">强制抽公共包</button>
+    <button data-order="on">开启插件</button>
   </div>
   <div aria-live="polite">
-    <div class="history" id="current"></div>
-    <div class="twins">
-      <div class="panel" id="off"></div>
-      <div class="panel" id="comparison"></div>
-    </div>
-    <p class="detail" id="nav-tip"></p>
+    <div class="twins"></div>
+    <p class="detail"></p>
   </div>
   <small
-    >按 Chrome
-    实测的样式表顺序回放。每个方框对应一个文件，价格由当前浏览器重新计算颜色。</small
+    >两栏各自应用构建产物。「交换公共包位置」只在演示中调换两份文件的顺序。</small
   >
 </section>
 
 
-<p>把四组实测放在一起，每格先列普通价，再列贵宾价。</p>
+<p><strong>一旦把基础和禁用态封进同一份文件，就没有位置留给特卖绿了。</strong> 第二条约束是保留每个入口需要的规则顺序。</p>
+<p>通用 SplitChunks 可以按使用次数找出共享模块。典型的 JS 分包中，一个公共文件可以注册多个模块工厂，运行时仍能先执行其中一个，再执行页面模块，最后执行另一个。CSS 文件里的规则按顺序参与层叠，浏览器没法把另一份样式表插到文件中间。手工给基础和禁用态分别配缓存组也能解决这个小例子。入口和组件多起来后，就需要算法自动寻找这些必须保留的位置。</p>
+<h2 id="s3"><small>03</small>只打开 CssChunkingPlugin，会改变什么？</h2>
+<p>回到默认 SplitChunks，移除前面的强制抽取配置。两次生产构建只相差一个插件。</p>
+<pre><code class="language-diff"> plugins: [
+   // 两个 HtmlRspackPlugin 分别生成 a.html 和 b.html
++  new rspack.experiments.CssChunkingPlugin(),
+ ]
+</code></pre>
+<p>看这次构建实际生成的样式表。数字是本次的 chunk ID。</p>
+<pre><code class="language-text">             基础          页面配色         禁用
+a.html    358.css    →    830.css    →    425.css
+b.html    358.css    →    961.css    →    425.css
+</code></pre>
+<p>两个页面的开头和结尾分别指向同一份文件。中间各自引用一份配色，A 不会拿到报名紫，B 也不会拿到特卖绿。禁用态在两个页面里都排在最后。</p>
 <div class="table"><table>
 <thead>
 <tr>
-<th>Rspack 配置</th>
-<th>直达 A</th>
-<th>A → B</th>
-<th>A → B → A</th>
+<th>构建方式</th>
+<th>全部 CSS</th>
+<th>每页引用</th>
+<th>A 可用 / 禁用</th>
+<th>B 可用 / 禁用</th>
 </tr>
 </thead>
 <tbody><tr>
-<td>预期</td>
-<td>绿 / 蓝</td>
-<td>橙 / 蓝</td>
-<td>绿 / 蓝</td>
+<td>关闭插件，默认 SplitChunks</td>
+<td>2 份 · 402 B</td>
+<td>1 份</td>
+<td>绿 / 灰</td>
+<td>紫 / 灰</td>
 </tr>
 <tr>
-<td>默认 SplitChunks，关闭插件</td>
-<td>绿 / 蓝</td>
-<td>橙 / 蓝</td>
-<td><strong>红</strong> / 蓝</td>
+<td>强制全部合并</td>
+<td>1 份 · 241 B</td>
+<td>1 份</td>
+<td><strong>紫</strong> / 灰</td>
+<td>紫 / 灰</td>
 </tr>
 <tr>
-<td>默认 SplitChunks，开启插件</td>
-<td>绿 / 蓝</td>
-<td>橙 / <strong>橙</strong></td>
-<td>绿 / 蓝</td>
-</tr>
-<tr>
-<td>默认 SplitChunks，开启 strict</td>
-<td>绿 / 蓝</td>
-<td>橙 / <strong>橙</strong></td>
-<td>绿 / 蓝</td>
-</tr>
-<tr>
-<td>单独强制抽 common.css</td>
+<td>强制只抽公共样式</td>
+<td>3 份 · 241 B</td>
+<td>2 份</td>
 <td>绿 / <strong>绿</strong></td>
-<td>橙 / <strong>橙</strong></td>
-<td>绿 / <strong>绿</strong></td>
+<td>紫 / <strong>紫</strong></td>
+</tr>
+<tr>
+<td>开启插件，默认 SplitChunks</td>
+<td>4 份 · 241 B</td>
+<td>3 份</td>
+<td>绿 / 灰</td>
+<td>紫 / 灰</td>
 </tr>
 </tbody></table></div>
-<p><code>strict: true</code> 加强构建时的顺序约束。本例中它与插件默认模式产生相同的 CSS 文件和顺序。它不会在切页时主动移动已挂载的样式表。</p>
-<p>如果只在往返结束后截图，就会漏掉进入 B 时的错误。反过来走 B → A → B 也能复现，进入 A 时贵宾价变成绿色。</p>
-<h3>为什么运行时不能直接卸载上一页的 CSS？</h3>
-<p>这段示例代码明确把 A 换成了 B，打包器看到的却只是两次动态导入。类似的导入也可能表示在 A 上方打开一个弹窗 B，背景里的 A 仍然需要自己的样式。</p>
-<p>即使没有重复模块，旧文件里的全局选择器也可能继续匹配新元素。框架或应用知道哪些界面还在显示，才能决定哪些样式应该保留、停用或重新排序。普通的 <code>import()</code> 不承诺重放先前的样式副作用。</p>
-<h2 id="s5"><small>05</small>怎样验收一次 CSS 分包优化？</h2>
-<p>看到「刷新正确、切页错误」时，可以从最先发生差异的那一步查起。</p>
+<p>这里能看到<strong>模块唯一性</strong>的具体收益。基础和禁用态只输出一次，少了 161 B 的重复产物。两个独立文档原本各自加载一份副本也能正确显示。去重的挑战在于让两页复用同一份规则，同时保留各自的顺序。</p>
+<p>只看首次打开 A，关闭插件是 201 B，开启后是 116 + 40 + 45 = 201 B。总产物变小了，单页字节没变，引用却从 1 份增加到 3 份。上表统计未压缩 CSS，不代表网络耗时。</p>
+<h2 id="s4"><small>04</small>如果页面配色改用 CSS Modules 呢？</h2>
+<p>很多应用会让共享组件接收页面传进来的局部类名。现在只改中间那条配色规则，保持按钮、背景色和导入位置不变。</p>
+<pre><code class="language-js">// a-local.js
+import { Button } from &quot;./Button.js&quot;
+import { sale } from &quot;./sale.module.css&quot;
+import { disabled } from &quot;./disabled.module.css&quot;
+
+Button(&quot;立即购买&quot;, sale)
+Button(&quot;已售罄&quot;, sale + &quot; &quot; + disabled, true)
+</code></pre>
+<h3>两页都改成局部类名</h3>
+<p>A 用 <code>.ui_sale</code>，B 用 <code>.ui_signup</code>。插件把四个模块合成了同一份 <code>820.css</code>。这次即使 A 加载了报名紫，购买按钮也没有 <code>ui_signup</code> 类，紫色不会命中它。两个页面都正确，每页只引用一份 CSS。</p>
+<p>这解释了为什么「A 和 B 的样式绝不能打在一起」太绝对。关键在于额外加载的规则能否影响当前页面。这里每页多拿了一条用不到的规则，换来了合并空间。含有全局选择器的 CSS Module 还需要单独检查。</p>
+<h3>只改 A，B 继续使用全局样式</h3>
+<p>这个中间状态更值得测。基础和禁用态依然共享，特卖绿只匹配 A，报名紫来自 B 的全局 CSS。把焦点放在 B 的「名额已满」。</p>
 <div class="table"><table>
 <thead>
 <tr>
-<th>现象</th>
-<th>先检查什么</th>
-<th>本例中的原因</th>
+<th>B 单独打开</th>
+<th>实际文件分组</th>
+<th>禁用按钮</th>
 </tr>
 </thead>
 <tbody><tr>
-<td>首次打开就错</td>
-<td>按文件顺序展开规则</td>
-<td>common.css 把两个公共模块封在一起</td>
+<td>关闭插件</td>
+<td>[基础 · 报名 · 禁用]</td>
+<td>灰 ✓</td>
 </tr>
 <tr>
-<td>第一次正确，返回时错</td>
-<td>是否出现了同一模块的第二份副本</td>
-<td>b.css 再次写入了 base</td>
+<td>默认插件</td>
+<td>[基础 · 局部特卖 · 禁用] → [报名]</td>
+<td>紫 ✗</td>
 </tr>
 <tr>
-<td>模块唯一，直达正确，切页仍错</td>
-<td>比较直达和切换后的实际样式表顺序</td>
-<td>已加载的 theme 仍排在 member 前面</td>
+<td>开启 strict</td>
+<td>[基础 · 局部特卖] → [报名] → [禁用]</td>
+<td>灰 ✓</td>
 </tr>
 </tbody></table></div>
-<p>对构建器，先检查每个页面是否能组合出所需的规则顺序，再比较文件数、重复字节和额外加载。对应用，还要分别测试直达、双向切换和返回。一次只改变一个条件，才能把每个错误追溯到具体的文件和规则。</p>
-<p>下一篇要回答的问题是，当两个入口变成几十个、四个 CSS 模块变成几千个时，怎样自动找出可以合并的模块，同时给必须插在中间的样式保留位置？</p>
+<p>默认模式下，B 加载的局部特卖绿根本匹配不到它。真正的问题是 <strong>禁用灰被提前放进了第一份文件</strong>，报名紫排到了最后。只要单独打开 <code>b.html</code> 就能复现。</p>
+<p>打开 <code>new CssChunkingPlugin({ strict: true })</code> 后，禁用态单独输出，B 可以把报名紫放回中间。B 仍然加载了局部特卖绿。这个例子中，严格保序和避免额外下载是两个不同目标。</p>
+<section class="lab" id="scope" aria-label="比较全局和局部配色">
+  <div class="kicker">实验 02　/　只换配色的作用域</div>
+  <p>观察 B 的「名额已满」。切换到 strict，看看哪条规则移到了最后。</p>
+  <div class="controls" role="group" aria-label="配色作用域">
+    <button data-scope="global">两页全局</button>
+    <button data-scope="mixed">A 局部 · B 全局</button>
+    <button data-scope="local">两页局部</button>
+  </div>
+  <div class="controls" role="group" aria-label="插件配置">
+    <button data-mode="off">关闭插件</button>
+    <button data-mode="on">默认插件</button>
+    <button data-mode="strict">strict</button>
+  </div>
+  <div aria-live="polite">
+    <div class="twins"></div>
+    <p class="detail"></p>
+  </div>
+  <small
+    >两页始终独立加载。展开每栏的 CSS 可以检查实际选择器及文件内顺序。</small
+  >
+</section>
+
+
+<h2 id="s5"><small>05</small>怎样判断一次分包是否正确？</h2>
+<p>读一份构建结果时，先选定一个 HTML，沿着它实际引用的 CSS 检查三件事。</p>
+<ol>
+<li><strong>哪些规则进来了？</strong> 找出源码里没有导入、却随公共文件一起加载的样式。检查它们能否匹配本页元素。</li>
+<li><strong>真正命中的规则排成了什么顺序？</strong> 同时检查普通状态和禁用状态。只看可用按钮会漏掉公共包把禁用态提前的问题。</li>
+<li><strong>在效果正确的前提下省了什么？</strong> 分开统计全站重复字节、单页加载字节和样式表数量。三个数字可能朝不同方向变化。</li>
+</ol>
+<p>本例的结果来自 Rspack 2.3.7。默认插件在两页都使用全局配色的场景里同时做到了共享、隔离与保序。混合场景给出了反例，不能据此承诺默认模式会保住所有入口的顺序。</p>
+<h3>同一文档内切页是另一个问题</h3>
+<p>上面的 A、B 各有自己的文档。如果应用改用动态导入在同一文档里切换界面，旧样式表可能仍然挂在页面上，新文件也可能追加到已加载的禁用态之后。构建时的分组无法决定运行时何时卸载或重排样式。单独打开两页都正确，只能说明这两条独立加载路径通过了验证。</p>
 <hr>
 <h3 id="code">实验与源码</h3>
-<p>运行 <code>npm run reproduce</code> 可重建四种 Rspack 产物、重新采集 Chrome 计算样式并更新交互文档。入口与配置在 <code>examples/rspack/</code>，原始 CSS 快照在 <code>results/css/</code>，每次点击后的文件顺序和颜色在 <code>results/rspack-results.json</code>。交换公共包位置是交互演示中的手动推演。</p>
-<p>检查的是同一文档内串行动态导入完成后的结果。示例只用普通单类选择器，没有测试并发显示多个页面、切换中间帧或加载性能。</p>
+<p>运行 <code>npm run reproduce</code> 可重建 11 组配置。每组生成两个 HTML，在独立的 Chrome 上下文里分别读取样式表顺序、按钮类名与计算背景色。完整源码在 <code>examples/rspack/</code>，逐文件产物在 <code>results/css/</code>，测量记录在 <code>results/rspack-results.json</code>。只有手动交换公共包位置属于演示推演。</p>
 <footer><a href="#top">↑　回到开头</a></footer></article></main>
-<script>const observed = [{"mode":"off","bytes":147,"assets":{"a.css":{"bytes":72,"selectors":[".price",".sale",".vip"]},"b.css":{"bytes":75,"selectors":[".price",".member",".vip"]}},"traces":[{"seq":"aba","steps":[{"route":"a","files":["a.css"],"colors":["rgb(0, 128, 0)","rgb(0, 0, 255)"]},{"route":"b","files":["a.css","b.css"],"colors":["rgb(255, 165, 0)","rgb(0, 0, 255)"]},{"route":"a","files":["a.css","b.css"],"colors":["rgb(255, 0, 0)","rgb(0, 0, 255)"]}]},{"seq":"bab","steps":[{"route":"b","files":["b.css"],"colors":["rgb(255, 165, 0)","rgb(0, 0, 255)"]},{"route":"a","files":["b.css","a.css"],"colors":["rgb(0, 128, 0)","rgb(0, 0, 255)"]},{"route":"b","files":["b.css","a.css"],"colors":["rgb(255, 0, 0)","rgb(0, 0, 255)"]}]}]},{"mode":"on","bytes":100,"assets":{"216.css":{"bytes":25,"selectors":[".sale"]},"254.css":{"bytes":24,"selectors":[".price"]},"52.css":{"bytes":23,"selectors":[".vip"]},"873.css":{"bytes":28,"selectors":[".member"]}},"traces":[{"seq":"aba","steps":[{"route":"a","files":["254.css","216.css","52.css"],"colors":["rgb(0, 128, 0)","rgb(0, 0, 255)"]},{"route":"b","files":["254.css","216.css","52.css","873.css"],"colors":["rgb(255, 165, 0)","rgb(255, 165, 0)"]},{"route":"a","files":["254.css","216.css","52.css","873.css"],"colors":["rgb(0, 128, 0)","rgb(0, 0, 255)"]}]},{"seq":"bab","steps":[{"route":"b","files":["254.css","873.css","52.css"],"colors":["rgb(255, 165, 0)","rgb(0, 0, 255)"]},{"route":"a","files":["254.css","873.css","52.css","216.css"],"colors":["rgb(0, 128, 0)","rgb(0, 128, 0)"]},{"route":"b","files":["254.css","873.css","52.css","216.css"],"colors":["rgb(255, 165, 0)","rgb(0, 0, 255)"]}]}]},{"mode":"strict","bytes":100,"assets":{"216.css":{"bytes":25,"selectors":[".sale"]},"254.css":{"bytes":24,"selectors":[".price"]},"52.css":{"bytes":23,"selectors":[".vip"]},"873.css":{"bytes":28,"selectors":[".member"]}},"traces":[{"seq":"aba","steps":[{"route":"a","files":["254.css","216.css","52.css"],"colors":["rgb(0, 128, 0)","rgb(0, 0, 255)"]},{"route":"b","files":["254.css","216.css","52.css","873.css"],"colors":["rgb(255, 165, 0)","rgb(255, 165, 0)"]},{"route":"a","files":["254.css","216.css","52.css","873.css"],"colors":["rgb(0, 128, 0)","rgb(0, 0, 255)"]}]},{"seq":"bab","steps":[{"route":"b","files":["254.css","873.css","52.css"],"colors":["rgb(255, 165, 0)","rgb(0, 0, 255)"]},{"route":"a","files":["254.css","873.css","52.css","216.css"],"colors":["rgb(0, 128, 0)","rgb(0, 128, 0)"]},{"route":"b","files":["254.css","873.css","52.css","216.css"],"colors":["rgb(255, 165, 0)","rgb(0, 0, 255)"]}]}]},{"mode":"common","bytes":100,"assets":{"a.css":{"bytes":25,"selectors":[".sale"]},"b.css":{"bytes":28,"selectors":[".member"]},"common.css":{"bytes":47,"selectors":[".price",".vip"]}},"traces":[{"seq":"aba","steps":[{"route":"a","files":["common.css","a.css"],"colors":["rgb(0, 128, 0)","rgb(0, 128, 0)"]},{"route":"b","files":["common.css","a.css","b.css"],"colors":["rgb(255, 165, 0)","rgb(255, 165, 0)"]},{"route":"a","files":["common.css","a.css","b.css"],"colors":["rgb(0, 128, 0)","rgb(0, 128, 0)"]}]},{"seq":"bab","steps":[{"route":"b","files":["common.css","b.css"],"colors":["rgb(255, 165, 0)","rgb(255, 165, 0)"]},{"route":"a","files":["common.css","b.css","a.css"],"colors":["rgb(0, 128, 0)","rgb(0, 128, 0)"]},{"route":"b","files":["common.css","b.css","a.css"],"colors":["rgb(255, 165, 0)","rgb(255, 165, 0)"]}]}]}];
-const byId = (id) => document.getElementById(id);
-const colors = {
-  ".price": "red",
-  ".sale": "green",
-  ".member": "orange",
-  ".vip": "blue",
-};
-const words = {
-  "rgb(255, 0, 0)": "红",
-  "rgb(0, 128, 0)": "绿",
-  "rgb(0, 0, 255)": "蓝",
-  "rgb(255, 165, 0)": "橙",
+<script>const observed = [{"scenario":"global","mode":"off","bytes":402,"assets":{"a.css":201,"b.css":201},"pages":{"a":{"files":["a.css"],"classes":["ui_base action","ui_base action ui_disabled"],"colors":["rgb(4, 120, 87)","rgb(100, 116, 139)"]},"b":{"files":["b.css"],"classes":["ui_base action","ui_base action ui_disabled"],"colors":["rgb(124, 58, 237)","rgb(100, 116, 139)"]}},"css":{"a.css":".ui_base {\n  background-color: #1e40af;\n  color: white;\n  border: 0;\n  border-radius: 6px;\n  padding: 10px 16px;\n}\n\n.action { background-color: #047857; }\n\n.ui_disabled { background-color: #64748b; }\n\n","b.css":".ui_base {\n  background-color: #1e40af;\n  color: white;\n  border: 0;\n  border-radius: 6px;\n  padding: 10px 16px;\n}\n\n.action { background-color: #7c3aed; }\n\n.ui_disabled { background-color: #64748b; }\n\n"}},{"scenario":"global","mode":"all","bytes":241,"assets":{"all.css":241},"pages":{"a":{"files":["all.css"],"classes":["ui_base action","ui_base action ui_disabled"],"colors":["rgb(124, 58, 237)","rgb(100, 116, 139)"]},"b":{"files":["all.css"],"classes":["ui_base action","ui_base action ui_disabled"],"colors":["rgb(124, 58, 237)","rgb(100, 116, 139)"]}},"css":{"all.css":".ui_base {\n  background-color: #1e40af;\n  color: white;\n  border: 0;\n  border-radius: 6px;\n  padding: 10px 16px;\n}\n\n.action { background-color: #047857; }\n\n.action { background-color: #7c3aed; }\n\n.ui_disabled { background-color: #64748b; }\n\n"}},{"scenario":"global","mode":"common","bytes":241,"assets":{"a.css":40,"b.css":40,"common.css":161},"pages":{"a":{"files":["common.css","a.css"],"classes":["ui_base action","ui_base action ui_disabled"],"colors":["rgb(4, 120, 87)","rgb(4, 120, 87)"]},"b":{"files":["common.css","b.css"],"classes":["ui_base action","ui_base action ui_disabled"],"colors":["rgb(124, 58, 237)","rgb(124, 58, 237)"]}},"css":{"a.css":".action { background-color: #047857; }\n\n","b.css":".action { background-color: #7c3aed; }\n\n","common.css":".ui_base {\n  background-color: #1e40af;\n  color: white;\n  border: 0;\n  border-radius: 6px;\n  padding: 10px 16px;\n}\n\n.ui_disabled { background-color: #64748b; }\n\n"}},{"scenario":"global","mode":"on","bytes":241,"assets":{"358.css":116,"425.css":45,"830.css":40,"961.css":40},"pages":{"a":{"files":["358.css","830.css","425.css"],"classes":["ui_base action","ui_base action ui_disabled"],"colors":["rgb(4, 120, 87)","rgb(100, 116, 139)"]},"b":{"files":["358.css","961.css","425.css"],"classes":["ui_base action","ui_base action ui_disabled"],"colors":["rgb(124, 58, 237)","rgb(100, 116, 139)"]}},"css":{"358.css":".ui_base {\n  background-color: #1e40af;\n  color: white;\n  border: 0;\n  border-radius: 6px;\n  padding: 10px 16px;\n}\n\n","425.css":".ui_disabled { background-color: #64748b; }\n\n","830.css":".action { background-color: #047857; }\n\n","961.css":".action { background-color: #7c3aed; }\n\n"}},{"scenario":"global","mode":"strict","bytes":241,"assets":{"358.css":116,"425.css":45,"830.css":40,"961.css":40},"pages":{"a":{"files":["358.css","830.css","425.css"],"classes":["ui_base action","ui_base action ui_disabled"],"colors":["rgb(4, 120, 87)","rgb(100, 116, 139)"]},"b":{"files":["358.css","961.css","425.css"],"classes":["ui_base action","ui_base action ui_disabled"],"colors":["rgb(124, 58, 237)","rgb(100, 116, 139)"]}},"css":{"358.css":".ui_base {\n  background-color: #1e40af;\n  color: white;\n  border: 0;\n  border-radius: 6px;\n  padding: 10px 16px;\n}\n\n","425.css":".ui_disabled { background-color: #64748b; }\n\n","830.css":".action { background-color: #047857; }\n\n","961.css":".action { background-color: #7c3aed; }\n\n"}},{"scenario":"mixed","mode":"off","bytes":403,"assets":{"a.css":202,"b.css":201},"pages":{"a":{"files":["a.css"],"classes":["ui_base ui_sale","ui_base ui_sale ui_disabled"],"colors":["rgb(4, 120, 87)","rgb(100, 116, 139)"]},"b":{"files":["b.css"],"classes":["ui_base action","ui_base action ui_disabled"],"colors":["rgb(124, 58, 237)","rgb(100, 116, 139)"]}},"css":{"a.css":".ui_base {\n  background-color: #1e40af;\n  color: white;\n  border: 0;\n  border-radius: 6px;\n  padding: 10px 16px;\n}\n\n.ui_sale { background-color: #047857; }\n\n.ui_disabled { background-color: #64748b; }\n\n","b.css":".ui_base {\n  background-color: #1e40af;\n  color: white;\n  border: 0;\n  border-radius: 6px;\n  padding: 10px 16px;\n}\n\n.action { background-color: #7c3aed; }\n\n.ui_disabled { background-color: #64748b; }\n\n"}},{"scenario":"mixed","mode":"on","bytes":242,"assets":{"673.css":202,"961.css":40},"pages":{"a":{"files":["673.css"],"classes":["ui_base ui_sale","ui_base ui_sale ui_disabled"],"colors":["rgb(4, 120, 87)","rgb(100, 116, 139)"]},"b":{"files":["673.css","961.css"],"classes":["ui_base action","ui_base action ui_disabled"],"colors":["rgb(124, 58, 237)","rgb(124, 58, 237)"]}},"css":{"673.css":".ui_base {\n  background-color: #1e40af;\n  color: white;\n  border: 0;\n  border-radius: 6px;\n  padding: 10px 16px;\n}\n\n.ui_sale { background-color: #047857; }\n\n.ui_disabled { background-color: #64748b; }\n\n","961.css":".action { background-color: #7c3aed; }\n\n"}},{"scenario":"mixed","mode":"strict","bytes":242,"assets":{"388.css":157,"425.css":45,"961.css":40},"pages":{"a":{"files":["388.css","425.css"],"classes":["ui_base ui_sale","ui_base ui_sale ui_disabled"],"colors":["rgb(4, 120, 87)","rgb(100, 116, 139)"]},"b":{"files":["388.css","961.css","425.css"],"classes":["ui_base action","ui_base action ui_disabled"],"colors":["rgb(124, 58, 237)","rgb(100, 116, 139)"]}},"css":{"388.css":".ui_base {\n  background-color: #1e40af;\n  color: white;\n  border: 0;\n  border-radius: 6px;\n  padding: 10px 16px;\n}\n\n.ui_sale { background-color: #047857; }\n\n","425.css":".ui_disabled { background-color: #64748b; }\n\n","961.css":".action { background-color: #7c3aed; }\n\n"}},{"scenario":"local","mode":"off","bytes":406,"assets":{"a.css":202,"b.css":204},"pages":{"a":{"files":["a.css"],"classes":["ui_base ui_sale","ui_base ui_sale ui_disabled"],"colors":["rgb(4, 120, 87)","rgb(100, 116, 139)"]},"b":{"files":["b.css"],"classes":["ui_base ui_signup","ui_base ui_signup ui_disabled"],"colors":["rgb(124, 58, 237)","rgb(100, 116, 139)"]}},"css":{"a.css":".ui_base {\n  background-color: #1e40af;\n  color: white;\n  border: 0;\n  border-radius: 6px;\n  padding: 10px 16px;\n}\n\n.ui_sale { background-color: #047857; }\n\n.ui_disabled { background-color: #64748b; }\n\n","b.css":".ui_base {\n  background-color: #1e40af;\n  color: white;\n  border: 0;\n  border-radius: 6px;\n  padding: 10px 16px;\n}\n\n.ui_signup { background-color: #7c3aed; }\n\n.ui_disabled { background-color: #64748b; }\n\n"}},{"scenario":"local","mode":"on","bytes":245,"assets":{"820.css":245},"pages":{"a":{"files":["820.css"],"classes":["ui_base ui_sale","ui_base ui_sale ui_disabled"],"colors":["rgb(4, 120, 87)","rgb(100, 116, 139)"]},"b":{"files":["820.css"],"classes":["ui_base ui_signup","ui_base ui_signup ui_disabled"],"colors":["rgb(124, 58, 237)","rgb(100, 116, 139)"]}},"css":{"820.css":".ui_base {\n  background-color: #1e40af;\n  color: white;\n  border: 0;\n  border-radius: 6px;\n  padding: 10px 16px;\n}\n\n.ui_sale { background-color: #047857; }\n\n.ui_signup { background-color: #7c3aed; }\n\n.ui_disabled { background-color: #64748b; }\n\n"}},{"scenario":"local","mode":"strict","bytes":245,"assets":{"820.css":245},"pages":{"a":{"files":["820.css"],"classes":["ui_base ui_sale","ui_base ui_sale ui_disabled"],"colors":["rgb(4, 120, 87)","rgb(100, 116, 139)"]},"b":{"files":["820.css"],"classes":["ui_base ui_signup","ui_base ui_signup ui_disabled"],"colors":["rgb(124, 58, 237)","rgb(100, 116, 139)"]}},"css":{"820.css":".ui_base {\n  background-color: #1e40af;\n  color: white;\n  border: 0;\n  border-radius: 6px;\n  padding: 10px 16px;\n}\n\n.ui_sale { background-color: #047857; }\n\n.ui_signup { background-color: #7c3aed; }\n\n.ui_disabled { background-color: #64748b; }\n\n"}}];
+const make = (tag, cls = "", text = "") => {
+  const element = document.createElement(tag);
+  element.className = cls;
+  element.textContent = text;
+  return element;
 };
 const labels = {
-  ".price": "base",
-  ".sale": "sale",
-  ".member": "member",
-  ".vip": "theme",
+  "#1e40af": ["base", "基础"],
+  "#047857": ["sale", "特卖"],
+  "#7c3aed": ["signup", "报名"],
+  "#64748b": ["disabled", "禁用"],
 };
-const make = (tag, cls, text) => {
-  const el = document.createElement(tag);
-  el.className = cls;
-  el.textContent = text;
-  return el;
+const words = {
+  "rgb(30, 64, 175)": "蓝",
+  "rgb(4, 120, 87)": "绿",
+  "rgb(124, 58, 237)": "紫",
+  "rgb(100, 116, 139)": "灰",
 };
-function render(id, title, files, page) {
-  const el = byId(id);
-  el.replaceChildren();
-  if (title) el.append(make("h4", "", title));
-  const seq = make("div", "seq", "");
-  el.append(seq);
-  files.forEach(({ name, selectors: group }, index) => {
-    const st = document.createElement("style");
-    st.textContent = group
-      .map((c) => "#" + id + " " + c + "{color:" + colors[c] + "}")
-      .join("");
-    el.append(st);
-    const file = make("span", "file", "");
-    const tokens = make("span", "tokens", "");
+function renderPanel(run, id, reverse) {
+  const page = run.pages[id];
+  const files = reverse ? [...page.files].reverse() : page.files;
+  const panel = make("div", "panel");
+  const isA = id === "a";
+  const bytes = files.reduce((total, name) => total + run.assets[name], 0);
+  panel.append(
+    make(
+      "h4",
+      "",
+      (isA ? "A · 限时特卖" : "B · 活动报名") + "　" + bytes + " B",
+    ),
+  );
+  const seq = make("div", "seq");
+  panel.append(seq);
+  for (const name of files) {
+    if (seq.childElementCount) seq.append(make("span", "arr", "→"));
+    const file = make("span", "file");
+    const tokens = make("span", "tokens");
     file.append(make("span", "filename", name), tokens);
-    for (const c of group)
-      tokens.append(make("span", "token " + labels[c] + "-token", labels[c]));
-    if (index) seq.append(make("span", "arr", "→"));
+    for (const [, hex] of run.css[name].matchAll(
+      /background-color:\s*(#\w+)/g,
+    )) {
+      const [kind, label] = labels[hex];
+      tokens.append(make("span", "token " + kind + "-token", label));
+    }
     seq.append(file);
-  });
-  const actual = [];
-  for (const vip of [false, true]) {
-    const row = make("div", "row", "");
-    const value = make(
-      "strong",
-      "price " + (page === "a" ? "sale" : "member") + (vip ? " vip" : ""),
-      vip ? "¥79" : "¥99",
-    );
-    row.append(make("span", "", vip ? "贵宾价" : "普通价"), value);
-    el.append(row);
-    const rgb = getComputedStyle(value).color;
-    actual.push(rgb);
-    const right = words[rgb] === (vip ? "蓝" : page === "a" ? "绿" : "橙");
-    row.append(
-      make(
-        "span",
-        right ? "ok" : "wrong",
-        words[rgb] + "色 " + (right ? "✓" : "✗"),
-      ),
-    );
   }
-  return actual;
+  // Keep styles from one HTML out of the other panel and out of the article.
+  const details = make("details");
+  details.append(
+    make("summary", "", "查看 CSS 与按钮类名"),
+    make(
+      "pre",
+      "",
+      files
+        .map((name) => "/* " + name + " */\n" + run.css[name].trim())
+        .join("\n\n") +
+        "\n\n" +
+        page.classes.map((c) => 'class="' + c + '"').join("\n"),
+    ),
+  );
+
+  const titles = isA ? ["立即购买", "已售罄"] : ["立即报名", "名额已满"];
+  for (const [i, c] of page.classes.entries()) {
+    const row = make("div", "row");
+    const button = make("button", c, titles[i]);
+    button.disabled = i === 1;
+    const host = make("span", "preview");
+    const root = host.attachShadow({ mode: "open" });
+    for (const name of files) root.append(make("style", "", run.css[name]));
+    root.append(button);
+    row.append(host);
+    panel.append(row);
+  }
+  panel.append(details);
+  return panel;
 }
-function mark(buttons, chosen) {
-  for (const b of document.querySelectorAll(buttons))
-    b.setAttribute("aria-pressed", String(chosen === b));
-}
-function sample(mode, path) {
-  const run = observed.find((r) => r.mode === mode);
-  const step = run.traces.find((t) => t.seq.startsWith(path)).steps[
-    path.length - 1
-  ];
-  const files = step.files.map((name) => ({ name, ...run.assets[name] }));
-  return { files, expected: step.colors };
+function draw(id, scenario, mode, tip) {
+  const section = document.getElementById(id);
+  const reverse = mode === "reverse";
+  const run = observed.find(
+    (r) => r.scenario === scenario && r.mode === (reverse ? "common" : mode),
+  );
+  const twins = section.querySelector(".twins");
+  twins.replaceChildren();
+  for (const page of ["a", "b"]) {
+    const panel = renderPanel(run, page, reverse);
+    twins.append(panel);
+    const buttons = Array.from(panel.querySelectorAll(".preview"), (host) =>
+      host.shadowRoot.querySelector("button"),
+    );
+    buttons.forEach((button, i) => {
+      const rgb = getComputedStyle(button).backgroundColor;
+      const expected = i === 1 ? "灰" : page === "a" ? "绿" : "紫";
+      const ok = expected === words[rgb];
+      const row = panel.querySelectorAll(".row")[i];
+      row.append(
+        make(
+          "span",
+          ok ? "ok" : "wrong",
+          words[rgb] + (ok ? " ✓" : " ✗ 应为" + expected),
+        ),
+      );
+      if (!reverse && rgb !== run.pages[page].colors[i])
+        throw Error("颜色与记录不一致");
+    });
+  }
+  section.querySelector(".detail").textContent = tip;
 }
 const tips = {
-  off: "一份 a.css 就能排好顺序。切到 B 时，b.css 还会带来另一份基础和主题。",
-  common: "common.css 里的主题被后面的促销绿覆盖，贵宾价也变绿了。",
-  reverse: "把 common.css 移到后面，基础红又覆盖了促销绿。",
-  on: "拆开基础和主题，促销绿才能插到中间。两行价格都正确。",
+  off: "各页一份完整样式。显示正确，基础和禁用态各输出两次。",
+  all: "两个页面都加载了两条 .action，A 的可用按钮被后面的报名紫覆盖。",
+  common: "页面配色排在公共包之后，两个禁用按钮都失去了灰色。",
+  reverse: "禁用态恢复了，可用按钮又被基础蓝覆盖。",
+  on: "共享基础和禁用态，中间只加载各自的配色。两个页面都正确。",
 };
-for (const b of document.querySelectorAll("[data-order]")) {
-  b.onclick = () => {
-    mark("[data-order]", b);
-    const mode = b.dataset.order;
-    const { files } = sample(mode === "reverse" ? "common" : mode, "a");
-    if (mode === "reverse") files.reverse();
-    render("split", "", files, "a");
-    byId("split-tip").textContent = tips[mode];
-  };
+function options(attribute, initial, select) {
+  const buttons = document.querySelectorAll("[data-" + attribute + "]");
+  for (const b of buttons)
+    b.onclick = () => {
+      for (const item of buttons)
+        item.setAttribute("aria-pressed", String(item === b));
+      select(b.dataset[attribute]);
+    };
+  document.querySelector("[data-" + attribute + "=" + initial + "]").click();
 }
-const titles = {
-  off: "关闭插件",
-  on: "开启插件",
-  strict: "开启 strict",
-  common: "强制抽公共包",
-};
-let path = "aba",
-  right = "on";
-function draw() {
-  const page = path.at(-1);
-  byId("current").textContent =
-    (page === "a" ? "A · 促销页　普通价应为绿" : "B · 会员页　普通价应为橙") +
-    "，贵宾价应为蓝";
-  for (const [id, mode] of [
-    ["off", "off"],
-    ["comparison", right],
-  ]) {
-    const { files, expected } = sample(mode, path);
-    const actual = render(id, titles[mode], files, page);
-    if (actual.join() !== expected.join())
-      throw Error("计算颜色与实验记录不一致");
+options("order", "common", (mode) => draw("split", "global", mode, tips[mode]));
+let scenario = "mixed",
+  mode = "on";
+function update() {
+  let tip = tips.off;
+  if (mode !== "off") {
+    if (scenario === "global") tip = tips.on;
+    if (scenario === "local")
+      tip = "两页共用一份 CSS。局部类名不同，额外加载的另一种配色不会匹配。";
+    if (scenario === "mixed")
+      tip =
+        mode === "strict"
+          ? "B 仍然加载了特卖绿，但禁用灰独立成文件，重新排在报名紫之后。"
+          : "B 的按钮没有 ui_sale。覆盖禁用灰的是最后那份报名紫。";
   }
-  byId("nav-tip").textContent =
-    right === "common"
-      ? "公共包把基础和主题放进同一份文件，因此页面专属规则总在主题后面。"
-      : path.length === 1
-        ? "两种构建在直达页面时都按原顺序应用规则。"
-        : path.length === 2
-          ? "右侧新来的 " +
-            (page === "b" ? "member" : "sale") +
-            " 排在 theme 后面，贵宾价也跟着变色。"
-          : "左侧第二份 base 覆盖了普通价。右侧的 base 只有一份。";
+  draw("scope", scenario, mode, tip);
 }
-for (const b of document.querySelectorAll("[data-seq]"))
-  b.onclick = () => {
-    mark("[data-seq]", b);
-    path = b.dataset.seq;
-    draw();
-  };
-for (const b of document.querySelectorAll("[data-mode]"))
-  b.onclick = () => {
-    mark("[data-mode]", b);
-    right = b.dataset.mode;
-    draw();
-  };
-document.querySelector("[data-order=common]").click();
-document.querySelector("[data-mode=on]").click();
-document.querySelector("[data-seq=aba]").click();
+options("scope", scenario, (value) => {
+  scenario = value;
+  update();
+});
+options("mode", mode, (value) => {
+  mode = value;
+  update();
+});
 const toc = Array.from(document.querySelectorAll("nav a"));
 function sync() {
   const start = toc
-    .filter((a) => byId(a.hash.slice(1)).getBoundingClientRect().top < 150)
+    .filter(
+      (a) =>
+        document.getElementById(a.hash.slice(1)).getBoundingClientRect().top <
+        150,
+    )
     .at(-1);
   for (const a of toc) a.classList.toggle("active", a === start);
 }

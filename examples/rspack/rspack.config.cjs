@@ -2,46 +2,65 @@ const path = require("node:path");
 const { rspack } = require("@rspack/core");
 const { CssChunkingPlugin } = rspack.experiments;
 
-// off 和 on 仅相差一个插件，两组都保留 Rspack 默认的 SplitChunks。
-const variants = {
-  off: {},
-  on: { plugins: [new CssChunkingPlugin()] },
-  strict: { plugins: [new CssChunkingPlugin({ strict: true })] },
-  common: {
-    splitChunks: {
-      cacheGroups: {
-        default: false,
-        defaultVendors: false,
-        commonCSS: {
-          test: /\.css$/,
-          chunks: "all",
-          minChunks: 2,
-          name: "common",
-          enforce: true,
-        },
-      },
-    },
-  },
+// Each pair is compiled together. Only the page-specific styles change.
+const cases = {
+  global: { a: "./a.js", b: "./b.js" },
+  mixed: { a: "./a-local.js", b: "./b.js" },
+  local: { a: "./a-local.js", b: "./b-local.js" },
 };
 
-module.exports = Object.entries(variants).map(([name, options]) => ({
-  name,
-  context: __dirname,
-  mode: "production",
-  entry: "./index.js",
-  devtool: false,
-  output: {
-    path: path.resolve(__dirname, "../../out", name),
-    publicPath: "./",
-    clean: true,
-  },
-  module: { rules: [{ test: /\.css$/, type: "css" }] },
-  optimization: {
-    minimize: false,
-    ...(options.splitChunks ? { splitChunks: options.splitChunks } : {}),
-  },
-  plugins: [
-    new rspack.HtmlRspackPlugin({ template: "./index.html" }),
-    ...(options.plugins || []),
-  ],
-}));
+function extract(name, minChunks) {
+  return {
+    cacheGroups: {
+      default: false,
+      defaultVendors: false,
+      css: { test: /\.css$/, chunks: "all", name, minChunks, enforce: true },
+    },
+  };
+}
+
+function createConfig(scenario, mode) {
+  const entry = cases[scenario];
+  const optimization = { minimize: false };
+  const plugins = Object.keys(entry).map(
+    (id) =>
+      new rspack.HtmlRspackPlugin({
+        template: "./index.html",
+        chunks: [id],
+        filename: id + ".html",
+      }),
+  );
+
+  // off and on retain the same default SplitChunks settings.
+  if (mode === "on") plugins.push(new CssChunkingPlugin());
+  if (mode === "strict") plugins.push(new CssChunkingPlugin({ strict: true }));
+  if (mode === "common") optimization.splitChunks = extract("common", 2);
+  if (mode === "all") optimization.splitChunks = extract("all", 1);
+
+  return {
+    name: scenario + "/" + mode,
+    context: __dirname,
+    mode: "production",
+    entry,
+    devtool: false,
+    output: {
+      path: path.resolve(__dirname, "../../out", scenario, mode),
+      publicPath: "./",
+      clean: true,
+    },
+    module: {
+      rules: [{ test: /\.css$/, type: "css/auto" }],
+      generator: { "css/auto": { localIdentName: "ui_[local]" } },
+    },
+    optimization,
+    plugins,
+  };
+}
+
+module.exports = [
+  ...["off", "all", "common", "on", "strict"].map((mode) =>
+    createConfig("global", mode),
+  ),
+  ...["off", "on", "strict"].map((mode) => createConfig("mixed", mode)),
+  ...["off", "on", "strict"].map((mode) => createConfig("local", mode)),
+];

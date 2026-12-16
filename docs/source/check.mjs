@@ -3,10 +3,6 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 const browser = await chromium.launch({ channel: "chrome" });
 const { runs } = JSON.parse(fs.readFileSync("results/rspack-results.json"));
-function expected(mode, path) {
-  const run = runs.find((r) => r.mode === mode);
-  return run.traces.find((t) => t.seq.startsWith(path)).steps[path.length - 1];
-}
 try {
   for (const width of [1280, 390, 320]) {
     const p = await browser.newPage({ viewport: { width, height: 850 } });
@@ -25,34 +21,51 @@ try {
     console.log(status, errors);
     assert.equal(status.width, width);
     assert(status.targets && status.headings === 5);
-    async function checkPanel(id, step) {
-      const panel = p.locator("#" + id);
-      const files = await panel.locator(".filename").allTextContents();
-      const colors = await panel
-        .locator(".price")
-        .evaluateAll((arr) => arr.map((el) => getComputedStyle(el).color));
-      assert.deepEqual(files, step.files);
-      assert.deepEqual(colors, step.colors);
-    }
-    for (const order of ["off", "common", "reverse", "on"]) {
-      await p.click("[data-order=" + order + "]");
-      if (order === "reverse") {
-        await checkPanel("split", {
-          files: [...expected("common", "a").files].reverse(),
-          colors: ["rgb(255, 0, 0)", "rgb(0, 0, 255)"],
-        });
-      } else {
-        await checkPanel("split", expected(order, "a"));
+    async function checkPair(section, scenario, mode) {
+      const reverse = mode === "reverse";
+      const run = runs.find(
+        (r) =>
+          r.scenario === scenario && r.mode === (reverse ? "common" : mode),
+      );
+      for (const [i, id] of ["a", "b"].entries()) {
+        const expected = run.pages[id];
+        const panel = p.locator("#" + section + " .panel").nth(i);
+        const files = await panel.locator(".filename").allTextContents();
+        const colors = await panel
+          .locator(".preview button")
+          .evaluateAll((arr) =>
+            arr.map((el) => getComputedStyle(el).backgroundColor),
+          );
+        assert.deepEqual(
+          files,
+          reverse ? [...expected.files].reverse() : expected.files,
+        );
+        assert.deepEqual(
+          colors,
+          reverse
+            ? ["rgb(30, 64, 175)", "rgb(100, 116, 139)"]
+            : expected.colors,
+        );
+        const wrong =
+          reverse ||
+          mode === "common" ||
+          (mode === "all" && id === "a") ||
+          (scenario === "mixed" && mode === "on" && id === "b");
+        assert.equal(await panel.locator(".wrong").count(), Number(wrong));
       }
     }
-    for (const mode of ["on", "strict", "common"]) {
-      await p.click("[data-mode=" + mode + "]");
-      for (const seq of ["a", "ab", "aba", "b", "ba", "bab"]) {
-        await p.click("[data-seq=" + seq + "]");
-        await checkPanel("off", expected("off", seq));
-        await checkPanel("comparison", expected(mode, seq));
+    for (const mode of ["off", "all", "common", "reverse", "on"]) {
+      await p.click("[data-order=" + mode + "]");
+      await checkPair("split", "global", mode);
+    }
+    for (const scenario of ["global", "mixed", "local"]) {
+      await p.click("[data-scope=" + scenario + "]");
+      for (const mode of ["off", "on", "strict"]) {
+        await p.click("[data-mode=" + mode + "]");
+        await checkPair("scope", scenario, mode);
       }
     }
+    await p.locator("#scope summary").first().click();
     assert.equal(
       await p.evaluate(() => document.documentElement.scrollWidth),
       width,

@@ -231,17 +231,13 @@ button[aria-pressed="true"] {
   color: white;
   border-color: transparent;
 }
-.history {
-  margin: 18px 0 10px;
-  color: var(--dim);
-  font-weight: 600;
-}
 .twins {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 12px;
 }
 .panel {
+  min-width: 0;
   border: 1px solid #d1e2df;
   padding: 15px;
   border-radius: 8px;
@@ -291,36 +287,47 @@ h4 {
   border-radius: 3px;
 }
 .base-token {
-  color: #962831;
-  background: #ffebed;
+  color: #1e40af;
+  background: #dbeafe;
 }
 .sale-token {
-  color: #0f6337;
-  background: #e2f4e8;
+  color: #065f46;
+  background: #d1fae5;
 }
-.member-token {
-  color: #874609;
-  background: #fff0db;
+.signup-token {
+  color: #5b21b6;
+  background: #ede9fe;
 }
-.theme-token {
-  color: #23489b;
-  background: #e5edff;
+.disabled-token {
+  color: #334155;
+  background: #e2e8f0;
+}
+.panel summary {
+  font-size: 13px;
+  color: var(--teal);
+  cursor: pointer;
+}
+.panel pre {
+  font-size: 12px;
+  line-height: 1.7;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  margin: 8px 0;
+  padding: 10px;
+}
+.panel details {
+  margin-top: 10px;
 }
 .row {
-  display: grid;
-  grid-template-columns: 5em auto auto;
+  display: flex;
+  justify-content: space-between;
   align-items: center;
-  padding: 6px 0;
+  gap: 4px;
+  padding: 8px 0;
   border-top: 1px solid var(--line);
   font-size: 14px;
 }
-.row strong {
-  font-size: 21px;
-  font-weight: 750;
-  letter-spacing: 0;
-}
 .row span:last-child {
-  justify-self: end;
   font-weight: 600;
 }
 .ok {

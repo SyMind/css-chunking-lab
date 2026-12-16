@@ -1,151 +1,161 @@
-const byId = (id) => document.getElementById(id);
-const colors = {
-  ".price": "red",
-  ".sale": "green",
-  ".member": "orange",
-  ".vip": "blue",
-};
-const words = {
-  "rgb(255, 0, 0)": "红",
-  "rgb(0, 128, 0)": "绿",
-  "rgb(0, 0, 255)": "蓝",
-  "rgb(255, 165, 0)": "橙",
+const make = (tag, cls = "", text = "") => {
+  const element = document.createElement(tag);
+  element.className = cls;
+  element.textContent = text;
+  return element;
 };
 const labels = {
-  ".price": "base",
-  ".sale": "sale",
-  ".member": "member",
-  ".vip": "theme",
+  "#1e40af": ["base", "基础"],
+  "#047857": ["sale", "特卖"],
+  "#7c3aed": ["signup", "报名"],
+  "#64748b": ["disabled", "禁用"],
 };
-const make = (tag, cls, text) => {
-  const el = document.createElement(tag);
-  el.className = cls;
-  el.textContent = text;
-  return el;
+const words = {
+  "rgb(30, 64, 175)": "蓝",
+  "rgb(4, 120, 87)": "绿",
+  "rgb(124, 58, 237)": "紫",
+  "rgb(100, 116, 139)": "灰",
 };
-function render(id, title, files, page) {
-  const el = byId(id);
-  el.replaceChildren();
-  if (title) el.append(make("h4", "", title));
-  const seq = make("div", "seq", "");
-  el.append(seq);
-  files.forEach(({ name, selectors: group }, index) => {
-    const st = document.createElement("style");
-    st.textContent = group
-      .map((c) => "#" + id + " " + c + "{color:" + colors[c] + "}")
-      .join("");
-    el.append(st);
-    const file = make("span", "file", "");
-    const tokens = make("span", "tokens", "");
+function renderPanel(run, id, reverse) {
+  const page = run.pages[id];
+  const files = reverse ? [...page.files].reverse() : page.files;
+  const panel = make("div", "panel");
+  const isA = id === "a";
+  const bytes = files.reduce((total, name) => total + run.assets[name], 0);
+  panel.append(
+    make(
+      "h4",
+      "",
+      (isA ? "A · 限时特卖" : "B · 活动报名") + "　" + bytes + " B",
+    ),
+  );
+  const seq = make("div", "seq");
+  panel.append(seq);
+  for (const name of files) {
+    if (seq.childElementCount) seq.append(make("span", "arr", "→"));
+    const file = make("span", "file");
+    const tokens = make("span", "tokens");
     file.append(make("span", "filename", name), tokens);
-    for (const c of group)
-      tokens.append(make("span", "token " + labels[c] + "-token", labels[c]));
-    if (index) seq.append(make("span", "arr", "→"));
+    for (const [, hex] of run.css[name].matchAll(
+      /background-color:\s*(#\w+)/g,
+    )) {
+      const [kind, label] = labels[hex];
+      tokens.append(make("span", "token " + kind + "-token", label));
+    }
     seq.append(file);
-  });
-  const actual = [];
-  for (const vip of [false, true]) {
-    const row = make("div", "row", "");
-    const value = make(
-      "strong",
-      "price " + (page === "a" ? "sale" : "member") + (vip ? " vip" : ""),
-      vip ? "¥79" : "¥99",
-    );
-    row.append(make("span", "", vip ? "贵宾价" : "普通价"), value);
-    el.append(row);
-    const rgb = getComputedStyle(value).color;
-    actual.push(rgb);
-    const right = words[rgb] === (vip ? "蓝" : page === "a" ? "绿" : "橙");
-    row.append(
-      make(
-        "span",
-        right ? "ok" : "wrong",
-        words[rgb] + "色 " + (right ? "✓" : "✗"),
-      ),
-    );
   }
-  return actual;
+  // Keep styles from one HTML out of the other panel and out of the article.
+  const details = make("details");
+  details.append(
+    make("summary", "", "查看 CSS 与按钮类名"),
+    make(
+      "pre",
+      "",
+      files
+        .map((name) => "/* " + name + " */\n" + run.css[name].trim())
+        .join("\n\n") +
+        "\n\n" +
+        page.classes.map((c) => 'class="' + c + '"').join("\n"),
+    ),
+  );
+
+  const titles = isA ? ["立即购买", "已售罄"] : ["立即报名", "名额已满"];
+  for (const [i, c] of page.classes.entries()) {
+    const row = make("div", "row");
+    const button = make("button", c, titles[i]);
+    button.disabled = i === 1;
+    const host = make("span", "preview");
+    const root = host.attachShadow({ mode: "open" });
+    for (const name of files) root.append(make("style", "", run.css[name]));
+    root.append(button);
+    row.append(host);
+    panel.append(row);
+  }
+  panel.append(details);
+  return panel;
 }
-function mark(buttons, chosen) {
-  for (const b of document.querySelectorAll(buttons))
-    b.setAttribute("aria-pressed", String(chosen === b));
-}
-function sample(mode, path) {
-  const run = observed.find((r) => r.mode === mode);
-  const step = run.traces.find((t) => t.seq.startsWith(path)).steps[
-    path.length - 1
-  ];
-  const files = step.files.map((name) => ({ name, ...run.assets[name] }));
-  return { files, expected: step.colors };
+function draw(id, scenario, mode, tip) {
+  const section = document.getElementById(id);
+  const reverse = mode === "reverse";
+  const run = observed.find(
+    (r) => r.scenario === scenario && r.mode === (reverse ? "common" : mode),
+  );
+  const twins = section.querySelector(".twins");
+  twins.replaceChildren();
+  for (const page of ["a", "b"]) {
+    const panel = renderPanel(run, page, reverse);
+    twins.append(panel);
+    const buttons = Array.from(panel.querySelectorAll(".preview"), (host) =>
+      host.shadowRoot.querySelector("button"),
+    );
+    buttons.forEach((button, i) => {
+      const rgb = getComputedStyle(button).backgroundColor;
+      const expected = i === 1 ? "灰" : page === "a" ? "绿" : "紫";
+      const ok = expected === words[rgb];
+      const row = panel.querySelectorAll(".row")[i];
+      row.append(
+        make(
+          "span",
+          ok ? "ok" : "wrong",
+          words[rgb] + (ok ? " ✓" : " ✗ 应为" + expected),
+        ),
+      );
+      if (!reverse && rgb !== run.pages[page].colors[i])
+        throw Error("颜色与记录不一致");
+    });
+  }
+  section.querySelector(".detail").textContent = tip;
 }
 const tips = {
-  off: "一份 a.css 就能排好顺序。切到 B 时，b.css 还会带来另一份基础和主题。",
-  common: "common.css 里的主题被后面的促销绿覆盖，贵宾价也变绿了。",
-  reverse: "把 common.css 移到后面，基础红又覆盖了促销绿。",
-  on: "拆开基础和主题，促销绿才能插到中间。两行价格都正确。",
+  off: "各页一份完整样式。显示正确，基础和禁用态各输出两次。",
+  all: "两个页面都加载了两条 .action，A 的可用按钮被后面的报名紫覆盖。",
+  common: "页面配色排在公共包之后，两个禁用按钮都失去了灰色。",
+  reverse: "禁用态恢复了，可用按钮又被基础蓝覆盖。",
+  on: "共享基础和禁用态，中间只加载各自的配色。两个页面都正确。",
 };
-for (const b of document.querySelectorAll("[data-order]")) {
-  b.onclick = () => {
-    mark("[data-order]", b);
-    const mode = b.dataset.order;
-    const { files } = sample(mode === "reverse" ? "common" : mode, "a");
-    if (mode === "reverse") files.reverse();
-    render("split", "", files, "a");
-    byId("split-tip").textContent = tips[mode];
-  };
+function options(attribute, initial, select) {
+  const buttons = document.querySelectorAll("[data-" + attribute + "]");
+  for (const b of buttons)
+    b.onclick = () => {
+      for (const item of buttons)
+        item.setAttribute("aria-pressed", String(item === b));
+      select(b.dataset[attribute]);
+    };
+  document.querySelector("[data-" + attribute + "=" + initial + "]").click();
 }
-const titles = {
-  off: "关闭插件",
-  on: "开启插件",
-  strict: "开启 strict",
-  common: "强制抽公共包",
-};
-let path = "aba",
-  right = "on";
-function draw() {
-  const page = path.at(-1);
-  byId("current").textContent =
-    (page === "a" ? "A · 促销页　普通价应为绿" : "B · 会员页　普通价应为橙") +
-    "，贵宾价应为蓝";
-  for (const [id, mode] of [
-    ["off", "off"],
-    ["comparison", right],
-  ]) {
-    const { files, expected } = sample(mode, path);
-    const actual = render(id, titles[mode], files, page);
-    if (actual.join() !== expected.join())
-      throw Error("计算颜色与实验记录不一致");
+options("order", "common", (mode) => draw("split", "global", mode, tips[mode]));
+let scenario = "mixed",
+  mode = "on";
+function update() {
+  let tip = tips.off;
+  if (mode !== "off") {
+    if (scenario === "global") tip = tips.on;
+    if (scenario === "local")
+      tip = "两页共用一份 CSS。局部类名不同，额外加载的另一种配色不会匹配。";
+    if (scenario === "mixed")
+      tip =
+        mode === "strict"
+          ? "B 仍然加载了特卖绿，但禁用灰独立成文件，重新排在报名紫之后。"
+          : "B 的按钮没有 ui_sale。覆盖禁用灰的是最后那份报名紫。";
   }
-  byId("nav-tip").textContent =
-    right === "common"
-      ? "公共包把基础和主题放进同一份文件，因此页面专属规则总在主题后面。"
-      : path.length === 1
-        ? "两种构建在直达页面时都按原顺序应用规则。"
-        : path.length === 2
-          ? "右侧新来的 " +
-            (page === "b" ? "member" : "sale") +
-            " 排在 theme 后面，贵宾价也跟着变色。"
-          : "左侧第二份 base 覆盖了普通价。右侧的 base 只有一份。";
+  draw("scope", scenario, mode, tip);
 }
-for (const b of document.querySelectorAll("[data-seq]"))
-  b.onclick = () => {
-    mark("[data-seq]", b);
-    path = b.dataset.seq;
-    draw();
-  };
-for (const b of document.querySelectorAll("[data-mode]"))
-  b.onclick = () => {
-    mark("[data-mode]", b);
-    right = b.dataset.mode;
-    draw();
-  };
-document.querySelector("[data-order=common]").click();
-document.querySelector("[data-mode=on]").click();
-document.querySelector("[data-seq=aba]").click();
+options("scope", scenario, (value) => {
+  scenario = value;
+  update();
+});
+options("mode", mode, (value) => {
+  mode = value;
+  update();
+});
 const toc = Array.from(document.querySelectorAll("nav a"));
 function sync() {
   const start = toc
-    .filter((a) => byId(a.hash.slice(1)).getBoundingClientRect().top < 150)
+    .filter(
+      (a) =>
+        document.getElementById(a.hash.slice(1)).getBoundingClientRect().top <
+        150,
+    )
     .at(-1);
   for (const a of toc) a.classList.toggle("active", a === start);
 }

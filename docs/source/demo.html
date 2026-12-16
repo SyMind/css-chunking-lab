@@ -1,28 +1,21 @@
-<section class="lab" id="nav-demo" aria-label="比较两次 Rspack 构建的样式表">
-  <div class="kicker">实验 02　/　开关插件，回放同一条访问路径</div>
-  <p>先看 A → B 时的贵宾价，再看返回 A 后的普通价。左侧始终关闭插件。</p>
-  <div class="controls" role="group" aria-label="选择访问路径">
-    <button data-seq="a">直达 A</button><button data-seq="b">直达 B</button>
-    <button data-seq="ab">A → B</button
-    ><button data-seq="aba">A → B → A</button>
-    <button data-seq="ba">B → A</button
-    ><button data-seq="bab">B → A → B</button>
+<section class="lab" id="scope" aria-label="比较全局和局部配色">
+  <div class="kicker">实验 02　/　只换配色的作用域</div>
+  <p>观察 B 的「名额已满」。切换到 strict，看看哪条规则移到了最后。</p>
+  <div class="controls" role="group" aria-label="配色作用域">
+    <button data-scope="global">两页全局</button>
+    <button data-scope="mixed">A 局部 · B 全局</button>
+    <button data-scope="local">两页局部</button>
   </div>
-  <div class="controls" role="group" aria-label="右侧配置">
-    <button data-mode="on">默认插件</button
-    ><button data-mode="strict">strict</button>
-    <button data-mode="common">强制抽公共包</button>
+  <div class="controls" role="group" aria-label="插件配置">
+    <button data-mode="off">关闭插件</button>
+    <button data-mode="on">默认插件</button>
+    <button data-mode="strict">strict</button>
   </div>
   <div aria-live="polite">
-    <div class="history" id="current"></div>
-    <div class="twins">
-      <div class="panel" id="off"></div>
-      <div class="panel" id="comparison"></div>
-    </div>
-    <p class="detail" id="nav-tip"></p>
+    <div class="twins"></div>
+    <p class="detail"></p>
   </div>
   <small
-    >按 Chrome
-    实测的样式表顺序回放。每个方框对应一个文件，价格由当前浏览器重新计算颜色。</small
+    >两页始终独立加载。展开每栏的 CSS 可以检查实际选择器及文件内顺序。</small
   >
 </section>

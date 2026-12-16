@@ -12,40 +12,36 @@ function build(config) {
       if (err) return reject(err);
       if (stats.hasErrors())
         return reject(Error(stats.toString({ all: false, errors: true })));
-      resolve(stats.toJson({ all: false, assets: true, warnings: true }));
+      if (stats.hasWarnings())
+        console.warn(stats.toString({ all: false, warnings: true }));
+      resolve(stats.toJson({ all: false, assets: true }));
     });
   });
 }
 
-async function navigate(browser, dir, seq, assets) {
+// Each HTML gets a fresh browser context. No scripts append or reorder links.
+async function openPage(browser, dir, id) {
   const page = await browser.newPage();
   const errors = [];
   page.on("pageerror", (err) => errors.push(err.message));
-  page.setDefaultTimeout(8000);
+  page.setDefaultTimeout(5000);
   try {
-    await page.goto(
-      pathToFileURL(path.join(dir, "index.html")).href + "#" + seq[0],
-    );
-    const steps = [];
-    for (const [index, route] of [...seq].entries()) {
-      if (index) await page.click('button[value="' + route + '"]');
-      await page.waitForSelector('main[data-page="' + route + '"]');
-      const data = await page.evaluate(() => ({
-        route: document.querySelector("main").dataset.page,
-        files: Array.from(
-          document.querySelectorAll('link[rel="stylesheet"]'),
-          (link) => link.href.split("/").pop(),
+    await page.goto(pathToFileURL(path.join(dir, id + ".html")).href);
+    await page.waitForSelector("main button:disabled");
+    const data = await page.evaluate(() => {
+      const buttons = [...document.querySelectorAll("main button")];
+      return {
+        files: Array.from(document.styleSheets, (sheet) =>
+          sheet.href.split("/").pop(),
         ),
-        colors: Array.from(
-          document.querySelectorAll("main p"),
-          (el) => getComputedStyle(el).color,
+        classes: buttons.map((button) => button.className),
+        colors: buttons.map(
+          (button) => getComputedStyle(button).backgroundColor,
         ),
-      }));
-      for (const file of data.files) assert.ok(assets[file], file);
-      steps.push(data);
-    }
+      };
+    });
     assert.deepEqual(errors, []);
-    return { seq, steps };
+    return data;
   } finally {
     await page.close();
   }
@@ -61,43 +57,31 @@ async function main() {
   try {
     for (const config of configs) {
       const stats = await build(config);
-      const mode = config.name,
-        dir = config.output.path;
+      const [scenario, mode] = config.name.split("/");
+      const dir = config.output.path;
       const assets = {};
+      const snapshot = path.join("results/css", scenario, mode);
+      fs.mkdirSync(snapshot, { recursive: true });
       for (const name of stats.assets
         .map((a) => a.name)
-        .filter((name) => name.endsWith(".css"))
+        .filter((n) => n.endsWith(".css"))
         .sort()) {
-        const css = fs.readFileSync(path.join(dir, name), "utf8");
-        const selectors = Array.from(
-          css.matchAll(/(\.\w+)\s*\{/g),
-          (m) => m[1],
-        );
-        assets[name] = { bytes: Buffer.byteLength(css), selectors };
+        const css = fs.readFileSync(path.join(dir, name));
+        fs.writeFileSync(path.join(snapshot, name), css);
+        assets[name] = css.length;
       }
-      const traces = [];
-      for (const seq of ["aba", "bab"])
-        traces.push(await navigate(browser, dir, seq, assets));
-      const bytes = Object.values(assets).reduce(
-        (total, a) => total + a.bytes,
-        0,
-      );
+      const pages = {};
+      for (const id of ["a", "b"]) pages[id] = await openPage(browser, dir, id);
+      const bytes = Object.values(assets).reduce((sum, n) => sum + n, 0);
       console.log(
-        mode,
+        config.name,
         bytes + " B",
-        assets,
-        traces[0].steps.map((s) => s.colors),
+        ...Object.values(pages).map((p) => p.files.join(" → ")),
       );
-      report.runs.push({ mode, bytes, assets, traces });
+      report.runs.push({ scenario, mode, bytes, assets, pages });
     }
   } finally {
     await browser.close();
-  }
-  for (const { mode, assets } of report.runs) {
-    const snapshot = path.join("results/css", mode);
-    fs.mkdirSync(snapshot, { recursive: true });
-    for (const file of Object.keys(assets))
-      fs.copyFileSync(path.join("out", mode, file), path.join(snapshot, file));
   }
   fs.writeFileSync(
     "results/rspack-results.json",

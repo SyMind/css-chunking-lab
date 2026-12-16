@@ -2,59 +2,103 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const { runs } = require("../results/rspack-results.json");
 
-const red = "rgb(255, 0, 0)",
-  blue = "rgb(0, 0, 255)";
-const color = { a: "rgb(0, 128, 0)", b: "rgb(255, 165, 0)" };
-const middle = { a: ".sale", b: ".member" };
-const rules = (route) => [".price", middle[route], ".vip"];
-assert.deepEqual(
-  runs.map((r) => r.mode),
-  ["off", "on", "strict", "common"],
-);
-
-for (const { mode, assets, bytes, traces } of runs) {
-  const dir = "results/css/" + mode + "/";
-  const files = Object.keys(assets);
-  assert.equal(files.length, { off: 2, on: 4, strict: 4, common: 3 }[mode]);
-  assert.deepEqual(fs.readdirSync(dir).sort(), files.sort());
+// Each string describes the rules in one CSS file. Each pair describes A and B.
+const rules = {
+  base: ["ui_base", "#1e40af"],
+  sale: ["action", "#047857"],
+  signup: ["action", "#7c3aed"],
+  localSale: ["ui_sale", "#047857"],
+  localSignup: ["ui_signup", "#7c3aed"],
+  disabled: ["ui_disabled", "#64748b"],
+};
+const expected = {
+  "global/off": [["base sale disabled"], ["base signup disabled"]],
+  "global/all": [["base sale signup disabled"], ["base sale signup disabled"]],
+  "global/common": [
+    ["base disabled", "sale"],
+    ["base disabled", "signup"],
+  ],
+  "global/on": [
+    ["base", "sale", "disabled"],
+    ["base", "signup", "disabled"],
+  ],
+  "global/strict": [
+    ["base", "sale", "disabled"],
+    ["base", "signup", "disabled"],
+  ],
+  "mixed/off": [["base localSale disabled"], ["base signup disabled"]],
+  "mixed/on": [
+    ["base localSale disabled"],
+    ["base localSale disabled", "signup"],
+  ],
+  "mixed/strict": [
+    ["base localSale", "disabled"],
+    ["base localSale", "signup", "disabled"],
+  ],
+  "local/off": [["base localSale disabled"], ["base localSignup disabled"]],
+  "local/on": [
+    ["base localSale localSignup disabled"],
+    ["base localSale localSignup disabled"],
+  ],
+  "local/strict": [
+    ["base localSale localSignup disabled"],
+    ["base localSale localSignup disabled"],
+  ],
+};
+const gray = "rgb(100, 116, 139)",
+  green = "rgb(4, 120, 87)",
+  purple = "rgb(124, 58, 237)";
+const key = (r) => r.scenario + "/" + r.mode;
+assert.deepEqual(runs.map(key), Object.keys(expected));
+for (const run of runs) {
+  const name = key(run);
+  const dir = "results/css/" + name + "/";
+  const contents = {};
+  assert.deepEqual(fs.readdirSync(dir).sort(), Object.keys(run.assets).sort());
   let total = 0;
-  for (const [file, asset] of Object.entries(assets)) {
+  for (const [file, bytes] of Object.entries(run.assets)) {
     const css = fs.readFileSync(dir + file, "utf8");
-    assert.equal(Buffer.byteLength(css), asset.bytes);
-    total += asset.bytes;
-    const selectors = css
-      .split("}")
-      .slice(0, -1)
-      .map((rule) => rule.split("{")[0].trim());
-    assert.deepEqual(selectors, asset.selectors);
+    assert.equal(Buffer.byteLength(css), bytes);
+    total += bytes;
+    const matches = css.matchAll(/\.(\w+)\s*\{\s*background-color:\s*(#\w+)/g);
+    contents[file] = Array.from(matches, ([, cls, color]) => {
+      const match = Object.keys(rules).find(
+        (k) => rules[k][0] === cls && rules[k][1] === color,
+      );
+      assert.ok(match, css);
+      return match;
+    }).join(" ");
   }
-  assert.equal(bytes, total);
+  assert.equal(total, run.bytes);
   assert.deepEqual(
-    traces.map((t) => t.seq),
-    ["aba", "bab"],
+    Object.values(contents).sort(),
+    [...new Set(expected[name].flat())].sort(),
   );
-  for (const { seq, steps } of traces) {
-    const [a, b] = seq;
-    assert.equal(steps.map((s) => s.route).join(""), seq);
-    // Each nested array is one stylesheet, in DOM order.
-    const initial =
-      mode === "off"
-        ? [rules(a)]
-        : mode === "common"
-          ? [[".price", ".vip"], [middle[a]]]
-          : rules(a).map((c) => [c]);
-    const appended = mode === "off" ? rules(b) : [middle[b]];
-    for (const [i, step] of steps.entries()) {
-      const sheetOrder = step.files.map((f) => assets[f].selectors);
-      assert.deepEqual(sheetOrder, i === 0 ? initial : [...initial, appended]);
-      const ordinary = mode === "off" && i === 2 ? red : color[step.route];
-      const vip =
-        mode === "common" || (mode !== "off" && i === 1)
-          ? color[step.route]
-          : blue;
-      assert.deepEqual(step.colors, [ordinary, vip]);
-    }
-    assert.deepEqual(steps[1].files, steps[2].files);
+  for (const [i, id] of ["a", "b"].entries()) {
+    const page = run.pages[id];
+    assert.deepEqual(
+      page.files.map((f) => contents[f]),
+      expected[name][i],
+      name + "/" + id,
+    );
+    const local =
+      run.scenario === "local" || (run.scenario === "mixed" && id === "a");
+    const cls =
+      "ui_base " + (local ? (id === "a" ? "ui_sale" : "ui_signup") : "action");
+    assert.deepEqual(page.classes, [cls, cls + " ui_disabled"]);
+    // Record known failures explicitly so a change in either direction is visible.
+    const active = id === "a" && name !== "global/all" ? green : purple;
+    const disabled =
+      name === "global/common" || (name === "mixed/on" && id === "b")
+        ? active
+        : gray;
+    assert.deepEqual(page.colors, [active, disabled], name + "/" + id);
   }
 }
-console.log("Verified 4 Rspack builds, 13 CSS assets and 24 navigation steps.");
+console.log(
+  "Verified " +
+    runs.length +
+    " builds and " +
+    runs.length * 2 +
+    " independent page loads.",
+);
