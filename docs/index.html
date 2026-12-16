@@ -489,14 +489,11 @@ h4 {
 <main><aside><nav aria-label="目录"><p>本文目录</p><a href="#s1"><span>01</span>禁用按钮为什么变绿</a><a href="#s2"><span>02</span>JS 如何控制执行顺序</a><a href="#s3"><span>03</span>从导入顺序推导分组</a><a href="#s4"><span>04</span>分包能解决到哪一步</a><a href="#code"><span>↳</span>实验与源码</a></nav></aside>
 <article><div class="intro">CSS CHUNKING　 /　 01</div><h1>为什么 CSS 需要<br>单独的分包算法？</h1>
 <h2 id="s1"><small>01</small>从一个变绿的禁用按钮看分包产物</h2>
-<p>安装依赖后，在仓库根目录的两个终端分别运行以下命令。同一份页面代码、同一份 SplitChunks 配置，只用环境变量开关插件。第二个端口方便两页并排对照。</p>
-<pre><code class="language-sh"># 终端 1
-CSS_CHUNKING=0 pnpm dev
-
-# 终端 2
-CSS_CHUNKING=1 pnpm dev --port 8088
+<p>安装依赖后，在仓库根目录开两个终端，各运行一条命令。</p>
+<pre><code class="language-sh">CSS_CHUNKING=0 pnpm dev               # 终端 1
+CSS_CHUNKING=1 pnpm dev --port 8088   # 终端 2
 </code></pre>
-<p>先打开 <a href="http://127.0.0.1:8080/global/?page=a">关闭插件的 A</a>，再打开 <a href="http://127.0.0.1:8088/global/?page=a">开启插件的 A</a>。观察「已售罄」。两次都不能点击，为什么第一次是绿色，第二次是灰色？点页面底部的文件名，看看禁用灰在哪一份 CSS 里。</p>
+<p>对比特卖页在<a href="http://127.0.0.1:8080/global/?page=a">关闭插件</a>和<a href="http://127.0.0.1:8088/global/?page=a">开启插件</a>时的效果。为什么「已售罄」从绿色变回了灰色？</p>
 <section class="lab" id="split" aria-label="比较两条异步路由的分包">
   <div class="kicker">实验 01　/　同一份源码，改变文件分组</div>
   <p>
@@ -514,81 +511,20 @@ CSS_CHUNKING=1 pnpm dev --port 8088
 </section>
 
 
-<h3>先把两页的 CSS 展开</h3>
-<p>项目 01 只有一个 <code>index.html</code>。<a href="../examples/01-global/index.js">入口脚本</a> 根据地址选择一条路由。</p>
-<pre><code class="language-js">const page = new URLSearchParams(location.search).get(&quot;page&quot;)
-const route = page === &quot;b&quot; ? import(&quot;./b.js&quot;) : import(&quot;./a.js&quot;)
+<h3>禁用样式为什么要排在最后？</h3>
+<p>按源码的 <code>import</code> 顺序看，两页共用首尾两段样式，只有中间的配色不同。</p>
+<pre><code class="language-text">特卖页 A    基础蓝 → 特卖绿 → 禁用灰
+报名页 B    基础蓝 → 报名紫 → 禁用灰
 </code></pre>
-<p>打开 <code>?page=a</code> 会加载特卖页，打开 <code>?page=b</code> 会加载报名页。两页共用按钮的基础样式和禁用态，各自提供一种配色。</p>
-<pre><code class="language-text">A    base.module.css → sale.css   → disabled.module.css
-B    base.module.css → signup.css → disabled.module.css
+<p>这里的规则优先级相同，<strong>最后匹配的规则决定背景色</strong>。在特卖页，「立即购买」只匹配前两条，应该是绿色。「已售罄」还匹配最后一条，应该是灰色。</p>
+<h3>分包怎样改变了顺序？</h3>
+<p>看特卖页实际加载的 CSS。每对方括号代表一个文件。</p>
+<pre><code class="language-text">SplitChunks          [基础蓝 · 禁用灰] → [特卖绿]
++ CssChunkingPlugin  [基础蓝] → [特卖绿] → [禁用灰]
 </code></pre>
-<p>先按源码的导入顺序读。两条路由的基础蓝和禁用灰相同，中间的页面配色不同。</p>
-<pre><code class="language-css">/* base.module.css     */ .ui_base     { background-color: #1e40af; } /* 基础蓝 */
-/* sale.css，只有 A     */ .action      { background-color: #047857; } /* 特卖绿 */
-/* signup.css，只有 B   */ .action      { background-color: #7c3aed; } /* 报名紫 */
-/* disabled.module.css */ .ui_disabled { background-color: #64748b; } /* 禁用灰 */
-</code></pre>
-<p>A 上的两个按钮只差一个样式类。</p>
-<pre><code class="language-html">&lt;button class=&quot;ui_base action&quot;&gt;立即购买&lt;/button&gt;
-&lt;button class=&quot;ui_base action ui_disabled&quot; disabled&gt;已售罄&lt;/button&gt;
-</code></pre>
-<p>这几条规则都是普通的单类选择器，优先级相同，也没有 <code>!important</code> 或层叠层等其他差异。按文档中样式表的位置和文件内的顺序展开规则，<strong>最后一条匹配的声明生效</strong>。因此购买按钮先蓝后绿，禁用按钮还会再变灰。交换 HTML 里的类名顺序不会改变结果。</p>
-<h3>抽走了两段重复代码，也拿走了中间的位置</h3>
-<p>两条路由都要用基础和禁用态。为了在几行 CSS 里复现公共模块抽取，两个终端都使用这份配置。</p>
-<pre><code class="language-js">optimization: { splitChunks: { minSize: 0 } },
-</code></pre>
-<p>两个 <code>import()</code> 让路由落在 SplitChunks 默认处理的异步范围内。<code>minSize: 0</code> 允许抽取很小的共享模块。开发环境还关闭了懒编译，让构建器一开始就能看见两条路由。浏览器仍然只加载当前路由。</p>
-<p>关闭插件时，SplitChunks 把两页共享的规则放进 <a href="../results/css/global/off/701.css">701.css</a>，<a href="../results/css/global/off/267.css">267.css</a> 只剩下特卖绿。下面是生产构建的文件名。开发服务器用模块名命名，两种构建的 CSS 内容与顺序相同。初始 HTML 里没有样式表，下面两个链接是 A 的动态导入触发后由 Rspack 运行时插入的。</p>
-<pre><code class="language-html">&lt;link href=&quot;./701.css&quot; rel=&quot;stylesheet&quot;&gt;
-&lt;link href=&quot;./267.css&quot; rel=&quot;stylesheet&quot;&gt;
-</code></pre>
-<pre><code class="language-css">/* 701.css */
-.ui_base     { background-color: #1e40af; } /* 蓝 */
-.ui_disabled { background-color: #64748b; } /* 灰 */
-
-/* 267.css */
-.action      { background-color: #047857; } /* 绿 */
-</code></pre>
-<p>「已售罄」同时匹配这三条规则。它原本按蓝、绿、灰的顺序取色，现在变成了蓝、灰、绿。<strong>没有丢失任何声明，改变的只有顺序。</strong></p>
-<p>基础蓝和禁用灰写进了同一个文件，特卖绿就无法插在它们之间。</p>
-<h3>开启插件后，公共样式仍然可以复用</h3>
-<p>把环境变量设为 <code>CSS_CHUNKING=1</code>，下面这行代码就会启用插件。SplitChunks 配置保持不变。</p>
-<pre><code class="language-js">plugins: process.env.CSS_CHUNKING === &quot;1&quot; ? [new CssChunkingPlugin()] : [],
-</code></pre>
-<p>比较两条路由加载的实际产物，每个方括号代表一个文件。</p>
-<pre><code class="language-text">                共享             页面独有             共享
-?page=a   [358.css 基础] → [830.css 特卖] → [425.css 禁用]
-?page=b   [358.css 基础] → [961.css 报名] → [425.css 禁用]
-</code></pre>
-<p>插件把公共样式拆成了两份。现在两页都能在基础和禁用之间插入自己的配色。对比 <a href="http://127.0.0.1:8088/global/?page=a">Page A</a> 和 <a href="http://127.0.0.1:8088/global/?page=b">Page B</a>，只有中间的文件不同。</p>
-<div class="table"><table>
-<thead>
-<tr>
-<th>构建方式</th>
-<th>全部 CSS</th>
-<th>直达 A</th>
-<th>A 可用 / 禁用</th>
-<th>B 可用 / 禁用</th>
-</tr>
-</thead>
-<tbody><tr>
-<td>关闭插件</td>
-<td>3 份 · 241 B</td>
-<td>2 份 · 201 B</td>
-<td>绿 / <strong>绿</strong></td>
-<td>紫 / <strong>紫</strong></td>
-</tr>
-<tr>
-<td>开启插件</td>
-<td>4 份 · 241 B</td>
-<td>3 份 · 201 B</td>
-<td>绿 / 灰</td>
-<td>紫 / 灰</td>
-</tr>
-</tbody></table></div>
-<p>两次构建都已经去重，全部 CSS 都是 241 B，直达 A 都是 201 B。多出来的文件让共享的禁用态可以排到最后。只看文件数和字节数，反而会漏掉这次优化解决的核心问题。</p>
-<p>如果遇到这个问题的是 JavaScript，我们通常可以把两个共享模块放进同一个文件，让页面代码在它们之间执行。为什么 JS 做得到？</p>
+<p>这个例子里，SplitChunks 把基础蓝和禁用灰抽进了<a href="../results/css/global/off/701.css">同一个公共文件</a>。<a href="../results/css/global/off/267.css">特卖绿</a>排在它们之后，覆盖了禁用灰。</p>
+<p>CssChunkingPlugin 把两段共享样式分开，让每页的配色都能插在中间。特卖页多请求一个文件，CSS 总量仍是 <strong>201 B</strong>。</p>
+<p>如果换成 JavaScript，两个共享模块放在同一个文件里，页面代码却能在它们之间执行。为什么？</p>
 <h2 id="s2"><small>02</small>JS 有模块工厂和缓存，CSS 的顺序由谁控制？</h2>
 <p>先把三段样式换成三个会打印日志的 JS 模块。A 希望看到 <code>base → sale → disabled</code>。假设 SplitChunks 把 <code>base</code> 和 <code>disabled</code> 放进 <code>common.js</code>，把 <code>sale</code> 留在 <code>a.js</code>。</p>
 <h3>模块工厂把加载和执行分开</h3>

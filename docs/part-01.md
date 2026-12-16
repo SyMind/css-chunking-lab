@@ -4,110 +4,42 @@
 
 ## 1. 从一个变绿的禁用按钮看分包产物
 
-安装依赖后，在仓库根目录的两个终端分别运行以下命令。同一份页面代码、同一份 SplitChunks 配置，只用环境变量开关插件。第二个端口方便两页并排对照。
+安装依赖后，在仓库根目录开两个终端，各运行一条命令。
 
 ```sh
-# 终端 1
-CSS_CHUNKING=0 pnpm dev
-
-# 终端 2
-CSS_CHUNKING=1 pnpm dev --port 8088
+CSS_CHUNKING=0 pnpm dev               # 终端 1
+CSS_CHUNKING=1 pnpm dev --port 8088   # 终端 2
 ```
 
-先打开 [关闭插件的 A](http://127.0.0.1:8080/global/?page=a)，再打开 [开启插件的 A](http://127.0.0.1:8088/global/?page=a)。观察「已售罄」。两次都不能点击，为什么第一次是绿色，第二次是灰色？点页面底部的文件名，看看禁用灰在哪一份 CSS 里。
+对比特卖页在[关闭插件](http://127.0.0.1:8080/global/?page=a)和[开启插件](http://127.0.0.1:8088/global/?page=a)时的效果。为什么「已售罄」从绿色变回了灰色？
 
 <!-- split-demo -->
 
-### 先把两页的 CSS 展开
+### 禁用样式为什么要排在最后？
 
-项目 01 只有一个 `index.html`。[入口脚本](../examples/01-global/index.js) 根据地址选择一条路由。
-
-```js
-const page = new URLSearchParams(location.search).get("page")
-const route = page === "b" ? import("./b.js") : import("./a.js")
-```
-
-打开 `?page=a` 会加载特卖页，打开 `?page=b` 会加载报名页。两页共用按钮的基础样式和禁用态，各自提供一种配色。
+按源码的 `import` 顺序看，两页共用首尾两段样式，只有中间的配色不同。
 
 ```text
-A    base.module.css → sale.css   → disabled.module.css
-B    base.module.css → signup.css → disabled.module.css
+特卖页 A    基础蓝 → 特卖绿 → 禁用灰
+报名页 B    基础蓝 → 报名紫 → 禁用灰
 ```
 
-先按源码的导入顺序读。两条路由的基础蓝和禁用灰相同，中间的页面配色不同。
+这里的规则优先级相同，**最后匹配的规则决定背景色**。在特卖页，「立即购买」只匹配前两条，应该是绿色。「已售罄」还匹配最后一条，应该是灰色。
 
-```css
-/* base.module.css     */ .ui_base     { background-color: #1e40af; } /* 基础蓝 */
-/* sale.css，只有 A     */ .action      { background-color: #047857; } /* 特卖绿 */
-/* signup.css，只有 B   */ .action      { background-color: #7c3aed; } /* 报名紫 */
-/* disabled.module.css */ .ui_disabled { background-color: #64748b; } /* 禁用灰 */
-```
+### 分包怎样改变了顺序？
 
-A 上的两个按钮只差一个样式类。
-
-```html
-<button class="ui_base action">立即购买</button>
-<button class="ui_base action ui_disabled" disabled>已售罄</button>
-```
-
-这几条规则都是普通的单类选择器，优先级相同，也没有 `!important` 或层叠层等其他差异。按文档中样式表的位置和文件内的顺序展开规则，**最后一条匹配的声明生效**。因此购买按钮先蓝后绿，禁用按钮还会再变灰。交换 HTML 里的类名顺序不会改变结果。
-
-### 抽走了两段重复代码，也拿走了中间的位置
-
-两条路由都要用基础和禁用态。为了在几行 CSS 里复现公共模块抽取，两个终端都使用这份配置。
-
-```js
-optimization: { splitChunks: { minSize: 0 } },
-```
-
-两个 `import()` 让路由落在 SplitChunks 默认处理的异步范围内。`minSize: 0` 允许抽取很小的共享模块。开发环境还关闭了懒编译，让构建器一开始就能看见两条路由。浏览器仍然只加载当前路由。
-
-关闭插件时，SplitChunks 把两页共享的规则放进 [701.css](../results/css/global/off/701.css)，[267.css](../results/css/global/off/267.css) 只剩下特卖绿。下面是生产构建的文件名。开发服务器用模块名命名，两种构建的 CSS 内容与顺序相同。初始 HTML 里没有样式表，下面两个链接是 A 的动态导入触发后由 Rspack 运行时插入的。
-
-```html
-<link href="./701.css" rel="stylesheet">
-<link href="./267.css" rel="stylesheet">
-```
-
-```css
-/* 701.css */
-.ui_base     { background-color: #1e40af; } /* 蓝 */
-.ui_disabled { background-color: #64748b; } /* 灰 */
-
-/* 267.css */
-.action      { background-color: #047857; } /* 绿 */
-```
-
-「已售罄」同时匹配这三条规则。它原本按蓝、绿、灰的顺序取色，现在变成了蓝、灰、绿。**没有丢失任何声明，改变的只有顺序。**
-
-基础蓝和禁用灰写进了同一个文件，特卖绿就无法插在它们之间。
-
-### 开启插件后，公共样式仍然可以复用
-
-把环境变量设为 `CSS_CHUNKING=1`，下面这行代码就会启用插件。SplitChunks 配置保持不变。
-
-```js
-plugins: process.env.CSS_CHUNKING === "1" ? [new CssChunkingPlugin()] : [],
-```
-
-比较两条路由加载的实际产物，每个方括号代表一个文件。
+看特卖页实际加载的 CSS。每对方括号代表一个文件。
 
 ```text
-                共享             页面独有             共享
-?page=a   [358.css 基础] → [830.css 特卖] → [425.css 禁用]
-?page=b   [358.css 基础] → [961.css 报名] → [425.css 禁用]
+SplitChunks          [基础蓝 · 禁用灰] → [特卖绿]
++ CssChunkingPlugin  [基础蓝] → [特卖绿] → [禁用灰]
 ```
 
-插件把公共样式拆成了两份。现在两页都能在基础和禁用之间插入自己的配色。对比 [Page A](http://127.0.0.1:8088/global/?page=a) 和 [Page B](http://127.0.0.1:8088/global/?page=b)，只有中间的文件不同。
+这个例子里，SplitChunks 把基础蓝和禁用灰抽进了[同一个公共文件](../results/css/global/off/701.css)。[特卖绿](../results/css/global/off/267.css)排在它们之后，覆盖了禁用灰。
 
-| 构建方式 | 全部 CSS | 直达 A | A 可用 / 禁用 | B 可用 / 禁用 |
-| --- | --- | --- | --- | --- |
-| 关闭插件 | 3 份 · 241 B | 2 份 · 201 B | 绿 / **绿** | 紫 / **紫** |
-| 开启插件 | 4 份 · 241 B | 3 份 · 201 B | 绿 / 灰 | 紫 / 灰 |
+CssChunkingPlugin 把两段共享样式分开，让每页的配色都能插在中间。特卖页多请求一个文件，CSS 总量仍是 **201 B**。
 
-两次构建都已经去重，全部 CSS 都是 241 B，直达 A 都是 201 B。多出来的文件让共享的禁用态可以排到最后。只看文件数和字节数，反而会漏掉这次优化解决的核心问题。
-
-如果遇到这个问题的是 JavaScript，我们通常可以把两个共享模块放进同一个文件，让页面代码在它们之间执行。为什么 JS 做得到？
+如果换成 JavaScript，两个共享模块放在同一个文件里，页面代码却能在它们之间执行。为什么？
 
 ## 2. JS 有模块工厂和缓存，CSS 的顺序由谁控制？
 
