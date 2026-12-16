@@ -1,0 +1,14 @@
+.base {
+  background-color: #1e40af;
+  color: white;
+  border: 0;
+  border-radius: 6px;
+  padding: 10px 16px;
+}
+
+.action_Rp2fn { background-color: #047857; }
+
+.action_m94jv { background-color: #7c3aed; }
+
+.disabled { background-color: #64748b; }
+

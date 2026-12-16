@@ -16,7 +16,7 @@ const words = {
   "rgb(124, 58, 237)": "紫",
   "rgb(100, 116, 139)": "灰",
 };
-function renderPanel(run, id) {
+function renderPanel(run, id, showClasses) {
   const page = run.pages[id];
   const { files } = page;
   const panel = make("div", "panel");
@@ -29,6 +29,7 @@ function renderPanel(run, id) {
       (isA ? "A · 限时特卖" : "B · 活动报名") + "　" + bytes + " B",
     ),
   );
+  if (showClasses) panel.append(make("code", "button-class", page.classes[0]));
   const seq = make("div", "seq");
   panel.append(seq);
   for (const name of files) {
@@ -76,13 +77,11 @@ function renderPanel(run, id) {
 }
 function draw(id, scenario, mode, tip) {
   const section = document.getElementById(id);
-  const run = observed.find(
-    (r) => r.scenario === scenario && r.mode === mode,
-  );
+  const run = observed.find((r) => r.scenario === scenario && r.mode === mode);
   const twins = section.querySelector(".twins");
   twins.replaceChildren();
   for (const page of ["a", "b"]) {
-    const panel = renderPanel(run, page);
+    const panel = renderPanel(run, page, id === "scope");
     twins.append(panel);
     const buttons = Array.from(panel.querySelectorAll(".preview"), (host) =>
       host.shadowRoot.querySelector("button"),
@@ -99,8 +98,7 @@ function draw(id, scenario, mode, tip) {
           words[rgb] + (ok ? " ✓" : " ✗ 应为" + expected),
         ),
       );
-      if (rgb !== run.pages[page].colors[i])
-        throw Error("颜色与记录不一致");
+      if (rgb !== run.pages[page].colors[i]) throw Error("颜色与记录不一致");
     });
   }
   const detail = section.querySelector(".detail");
@@ -128,12 +126,13 @@ function options(attribute, initial, select) {
   document.querySelector("[data-" + attribute + "=" + initial + "]").click();
 }
 options("order", "off", (mode) => draw("split", "global", mode, tips[mode]));
-let scenario = "mixed",
-  mode = "off";
+let scenario = "global",
+  mode = "on";
 function update() {
   let tip = tips.off;
   if (mode !== "off") {
-    if (scenario === "global") tip = tips.on;
+    if (scenario === "global")
+      tip = "两页都使用 action，插件把两份配色分开，每页只加载自己的配色。";
     if (scenario === "local")
       tip = "两页共用一份 CSS。局部类名不同，额外加载的另一种配色不会匹配。";
     if (scenario === "mixed")

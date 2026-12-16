@@ -20,7 +20,7 @@ function project(env, { context, name, port, entry, optimization, plugins }) {
     },
     module: {
       rules: [{ test: /\.css$/, type: "css/auto" }],
-      generator: { "css/auto": { localIdentName: "ui_[local]" } },
+      generator: { "css/auto": { localIdentName: "[local]_[hash:5]" } },
     },
     optimization: { minimize: false, ...optimization },
     plugins: [

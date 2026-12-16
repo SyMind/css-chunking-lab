@@ -5,6 +5,7 @@ const md = read("../part-01.md");
 const nav = [
   "禁用按钮为什么变绿",
   "JS 和 CSS 的顺序",
+  "全局 CSS 与 CSS Modules",
   "哪些 CSS 可以合并",
   "分包能解决到哪一步",
 ];

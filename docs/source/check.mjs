@@ -20,7 +20,7 @@ try {
     }));
     console.log(status, errors);
     assert.equal(status.width, width);
-    assert(status.targets && status.headings === 4);
+    assert(status.targets && status.headings === 5);
     const log = p.locator("#call-log");
     const cssOrder = p.locator("#runtime .panel").last().locator(".order code");
     assert.equal(await log.textContent(), "尚未调用");
@@ -44,12 +44,15 @@ try {
             `http://127.0.0.1:${mode === "on" ? 8088 : 8080}/${scenario}/?page=${id}`,
         ),
       );
-      const run = runs.find(
-        (r) => r.scenario === scenario && r.mode === mode,
-      );
+      const run = runs.find((r) => r.scenario === scenario && r.mode === mode);
       for (const [i, id] of ["a", "b"].entries()) {
         const expected = run.pages[id];
         const panel = p.locator("#" + section + " .panel").nth(i);
+        if (section === "scope")
+          assert.equal(
+            await panel.locator(".button-class").textContent(),
+            expected.classes[0],
+          );
         const files = await panel.locator(".filename").allTextContents();
         const colors = await panel
           .locator(".preview button")
@@ -66,6 +69,7 @@ try {
       await p.click("[data-order=" + mode + "]");
       await checkPair("split", "global", mode);
     }
+    await checkPair("scope", "global", "on");
     for (const scenario of ["global", "mixed", "local"]) {
       await p.click("[data-scope=" + scenario + "]");
       for (const mode of ["off", "on"]) {

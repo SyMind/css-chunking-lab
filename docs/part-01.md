@@ -17,14 +17,21 @@ CSS_CHUNKING=1 pnpm dev --port 8088   # 终端 2
 
 ### 禁用样式为什么要排在最后？
 
-按源码的 `import` 顺序看，两页共用首尾两段样式，只有中间的配色不同。
+[特卖页](../examples/01-global/a.js)和[报名页](../examples/01-global/b.js)都只用普通 CSS。按 `import` 顺序看，两页只有中间的配色不同。
 
 ```text
-特卖页 A    基础蓝 → 特卖绿 → 禁用灰
-报名页 B    基础蓝 → 报名紫 → 禁用灰
+特卖页 A    base.css → sale.css   → disabled.css
+报名页 B    base.css → signup.css → disabled.css
 ```
 
-这里的规则优先级相同，**最后匹配的规则决定背景色**。在特卖页，「立即购买」只匹配前两条，应该是绿色。「已售罄」还匹配最后一条，应该是灰色。
+看特卖页的两个按钮。
+
+```html
+<button class="base action">立即购买</button>
+<button class="base action disabled" disabled>已售罄</button>
+```
+
+三个类的优先级相同，**最后匹配的规则决定背景色**。`.action` 把基础蓝改成特卖绿，`.disabled` 再把「已售罄」改成灰色。
 
 ### 分包怎样改变了顺序？
 
@@ -35,7 +42,7 @@ SplitChunks          [基础蓝 · 禁用灰] → [特卖绿]
 + CssChunkingPlugin  [基础蓝] → [特卖绿] → [禁用灰]
 ```
 
-这个例子里，SplitChunks 把基础蓝和禁用灰抽进了[同一个公共文件](../results/css/global/off/701.css)。[特卖绿](../results/css/global/off/267.css)排在它们之后，覆盖了禁用灰。
+这个例子里，SplitChunks 把基础蓝和禁用灰抽进了[同一个公共文件](../results/css/global/off/767.css)。[特卖绿](../results/css/global/off/267.css)排在它们之后，覆盖了禁用灰。
 
 ## 2. JS 可以按需调用，CSS 按什么顺序生效？
 
@@ -72,11 +79,11 @@ disabled()
 
 ```css
 /* common.css */
-.ui_base     { background-color: #1e40af; } /* 基础蓝 */
-.ui_disabled { background-color: #64748b; } /* 禁用灰 */
+.base     { background-color: #1e40af; } /* 基础蓝 */
+.disabled { background-color: #64748b; } /* 禁用灰 */
 
 /* sale.css */
-.action      { background-color: #047857; } /* 特卖绿 */
+.action   { background-color: #047857; } /* 特卖绿 */
 ```
 
 这三条规则的优先级相同，排在最后的特卖绿生效。无论把 `sale.css` 的 `<link>` 放在哪里，都插不到 `common.css` 的两条规则之间。
@@ -85,22 +92,62 @@ disabled()
 
 要让两页在基础蓝和禁用灰之间插入各自的配色，分包时就得把这两段共享样式分开输出。
 
-## 3. CssChunkingPlugin 怎么决定哪些 CSS 可以合并？
+## 3. 全局 CSS 和 CSS Modules 有什么区别？
 
-**插件沿着导入顺序逐个合并 CSS 模块。** 先看[特卖页 A](../examples/01-global/a.js) 和[报名页 B](../examples/01-global/b.js) 两个异步 chunk 的模块顺序。
+两页都要让禁用灰排在最后。那能不能把特卖绿和报名紫合成一个文件，放在基础蓝和禁用灰之间？
+
+### 全局 CSS，两个页面都用 `.action`
+
+全局样式一旦加载，就能匹配当前文档中所有符合选择器的元素。[项目 01](../examples/01-global) 的两个配色文件都写了 `.action`。假设把它们合在一起。
+
+```css
+/* sale.css */
+.action { background-color: #047857; } /* 特卖绿 */
+
+/* signup.css */
+.action { background-color: #7c3aed; } /* 报名紫 */
+```
+
+「立即购买」和「立即报名」都有 `action` 这个类。两页如果都加载这份文件，两个按钮都会变紫。把顺序反过来，两个按钮又都会变绿。
+
+### CSS Modules，同名的类可以分开
+
+CSS Modules 默认把类名限定在各自的文件里。[项目 02](../examples/02-local) 只把配色文件改成 `.module.css`。两个文件里仍然写 `.action`，页面使用各自导出的类名。
+
+```js
+// 特卖页，报名页同理
+import { action } from "./sale.module.css"
+
+const button = `<button class="base ${action}">立即购买</button>`
+```
+
+看[实际产物](../results/css/local/on/382.css)，Rspack 给这两个局部类生成了不同的名字。
+
+| 页面 | 源码选择器 | 产物选择器 | 按钮颜色 |
+| --- | --- | --- | --- |
+| [特卖页](http://127.0.0.1:8088/local/?page=a) | `.action` | `.action_Rp2fn` | 绿 |
+| [报名页](http://127.0.0.1:8088/local/?page=b) | `.action` | `.action_m94jv` | 紫 |
+
+两页现在可以共用一份 CSS，各自只匹配自己的配色。**禁用态仍然依赖顺序。**「已售罄」同时匹配特卖绿和全局的 `.disabled`，禁用灰依然要放在后面。
+
+<!-- scope-demo -->
+
+## 4. CssChunkingPlugin 怎么决定哪些 CSS 可以合并？
+
+**插件沿着导入顺序逐个尝试合并。** 项目 01 和 02 的导入顺序相同，差别在于中间两份配色的作用域。
 
 ```text
 A    base → sale   → disabled
 B    base → signup → disabled
 ```
 
-1. **选起点。** 把每个模块在各序列中的下标相加，从总和最小的未分组模块开始。这里 `base` 在两页都排第一，下标之和为 `0 + 0 = 0`。
+1. **选起点。** 把每个模块在各序列中的下标相加，优先选总和最小的未分组模块。这里 `base` 在两页都排第一，先选它。
 2. **找候选。** 看起点后面紧跟着谁。A 提供 `sale`，B 提供 `signup`。
-3. **尝试合并。** 检查顺序、样式作用范围和合并后的大小。合并成功，就沿对应序列向后看一位，补充候选。没有可合并的候选时，结束这一组，回到第一步。
+3. **尝试合并。** 检查顺序、作用范围和大小。合并成功，就沿对应序列向后看一位，补充候选。没有可合并的候选时，结束这一组，回到第一步。
 
-### 为什么全局配色拆成 4 份？
+### 项目 01，为什么全局配色拆成 4 份？
 
-`sale` 和 `signup` 都用全局选择器 `.action` 设置按钮颜色。合并时，插件会检查全局样式是否会被带到原本没有导入它的页面。
+合并不能把全局样式带到原本没有导入它的页面。`base` 由 A、B 共享，两份配色却各自只用在一页。
 
 | `base` 后面接谁？ | 判断 | 原因 |
 | --- | --- | --- |
@@ -115,23 +162,23 @@ A    [base] → [sale]   → [disabled]
 B    [base] → [signup] → [disabled]
 ```
 
-### 为什么局部配色能合成 1 份？
+### 项目 02，为什么局部配色能合成 1 份？
 
-[项目 02](../examples/02-local) 把 `sale` 和 `signup` 改成 CSS Modules。插件允许另一页加载这些局部样式。现在 `base` 可以接上 `sale`，候选里就有了 A 的 `disabled` 和 B 的 `signup`。四个模块最终合成了[一份 CSS](../results/css/local/on/820.css)。
+插件允许另一页额外加载局部样式。现在 `base` 可以接上 `sale`，候选里就有了 A 的 `disabled` 和 B 的 `signup`。最终两页共用一份 CSS。
 
 ```text
 A、B 共用    [base → sale → signup → disabled]
 ```
 
-两种配色中，[特卖页](http://127.0.0.1:8088/local/?page=a)的按钮只匹配 `.ui_sale`，[报名页](http://127.0.0.1:8088/local/?page=b)的按钮只匹配 `.ui_signup`。两页各自生效的规则顺序都和源码一致。
+代价是额外下载。项目 02 开启插件后，A 从 2 份 CSS 减到 1 份，体积从 201 B 增至 247 B。多出的 46 B 就是 B 的配色。
 
-代价是额外下载。项目 02 开启插件后，A 从 2 份 CSS 减到 1 份，体积从 202 B 增至 245 B。多出的 43 B 就是 B 的配色。
+这里还有一个前提。Rspack 2.3.7 的插件按文件名把 `.module.css` 归为局部样式。如果在里面用 `:global(.action)` 写全局规则，它仍可能影响另一页。
 
-## 4. 哪些问题还会发生，为什么？
+## 5. 哪些问题还会发生，为什么？
 
 ### 混合样式需要更严格的顺序检查
 
-项目 03 只把 A 改为局部配色，B 继续使用全局 `.action`。现在 `base` 可以接上 A 的 `sale`，于是 `disabled` 也进入了候选。它能接着合并吗？
+项目 03 在项目 01 的基础上，只把 A 改为局部配色，B 继续使用全局 `.action`。现在 `base` 可以接上 A 的 `sale`，于是 `disabled` 也进入了候选。它能接着合并吗？
 
 - **默认模式（loose）** 从相对顺序推断模块依赖。B 的 `signup` 在 A 中没有出现，插件没能推断出 `disabled` 必须排在 `signup` 之后。
 - **严格模式（strict）** 逐条检查位置。A 里 `sale` 后面就是 `disabled`，但 B 只走到了 `base`，中间还隔着 `signup`。因此插件拒绝这次合并。
@@ -146,11 +193,9 @@ A、B 共用    [base → sale → signup → disabled]
 
 项目 03 设置了 `strict: true`。去掉这个选项即可复现默认模式的结果。
 
-<!-- scope-demo -->
-
 ### 相反的顺序无法写进同一份共享文件
 
-项目 04 再去掉基础和禁用态，只保留两个局部类。两条路由都把 `ui_sale ui_signup` 同时写在一个按钮上，仅调换导入顺序。
+项目 04 去掉基础和禁用态，让同一个按钮同时使用特卖和报名两个局部类。[A](../examples/04-reversed/a.js) 和 [B](../examples/04-reversed/b.js) 只调换了导入顺序。
 
 ```text
 A    sale.module.css   → signup.module.css    绿 → 紫

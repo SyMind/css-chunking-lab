@@ -30,6 +30,8 @@ CSS_CHUNKING=1 pnpm dev --port 8088
 
 ## 四个例子
 
+项目 01 全部使用普通 CSS。项目 02 只把特卖和报名的配色文件改为 CSS Modules，基础样式和禁用态仍然共用 `base.css` 和 `disabled.css`。两个例子的配色都写 `.action`，可以在 DevTools 里对比按钮最终使用的类名。
+
 | 源码 | 关闭插件 | 开启插件 | 讲解重点 |
 | --- | --- | --- | --- |
 | [01 全局配色](examples/01-global) | [A · 绿](http://127.0.0.1:8080/global/?page=a) | [A · 灰](http://127.0.0.1:8088/global/?page=a) | 禁用态单独输出，页面配色可以放在中间 |

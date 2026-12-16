@@ -1,10 +1,12 @@
 <section class="lab" id="scope" aria-label="比较全局和局部配色">
-  <div class="kicker">实验 03　/　只换配色的作用域</div>
-  <p>观察 B 的「名额已满」。开启插件，看看哪条规则移到了最后。</p>
+  <div class="kicker">实验 03　/　同样写 .action，按钮用的类名一样吗？</div>
+  <p>
+    从「全局 CSS」切到「CSS Modules」，对照两页的按钮类名，再看加载了几份 CSS。
+  </p>
   <div class="controls" role="group" aria-label="配色作用域">
-    <button data-scope="global">两页全局</button>
+    <button data-scope="global">全局 CSS</button>
+    <button data-scope="local">CSS Modules</button>
     <button data-scope="mixed">A 局部 · B 全局</button>
-    <button data-scope="local">两页局部</button>
   </div>
   <div class="controls" role="group" aria-label="插件配置">
     <button data-mode="off">CSS_CHUNKING=0</button>

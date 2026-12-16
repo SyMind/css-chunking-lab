@@ -1,4 +1,4 @@
-.ui_base {
+.base {
   background-color: #1e40af;
   color: white;
   border: 0;
@@ -6,5 +6,5 @@
   padding: 10px 16px;
 }
 
-.ui_disabled { background-color: #64748b; }
+.disabled { background-color: #64748b; }
 
