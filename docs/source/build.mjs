@@ -49,7 +49,7 @@ const out = `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta
 <title>为什么 CSS 需要单独的分包算法？ · CssChunkingPlugin 设计 01</title><style>${read("page.css")}</style></head>
 <body id="top"><header><a href="#top"><b>Rspack</b>　/　CssChunkingPlugin 设计</a><a href="http://127.0.0.1:8080/global/?page=a" target="_blank" rel="noopener"><b>打开 rspack dev ↗</b></a></header>
 <main><aside><nav aria-label="目录"><p>本文目录</p>${toc}<a href="#code"><span>↳</span>实验与源码</a></nav></aside>
-<article><div class="intro">CSS CHUNKING　 /　 01</div><h1>为什么 CSS 需要<br>单独的分包算法？</h1>${body}<footer><a href="#top">↑　回到开头</a></footer></article></main>
+<article><div class="intro">CSS CHUNKING　 /　 01</div><h1>为什么 CSS 需要单独的分包算法？</h1>${body}<footer><a href="#top">↑　回到开头</a></footer></article></main>
 <script>const observed = ${JSON.stringify(runs)};
 ${read("demo.js")}</script></body></html>`;
 fs.writeFileSync(new URL("../index.html", import.meta.url), out);
