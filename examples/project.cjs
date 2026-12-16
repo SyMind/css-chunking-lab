@@ -14,7 +14,7 @@ function project(env, { context, name, port, entry, optimization, plugins }) {
     // Compile both routes from the start so visiting A first also exercises SplitChunks.
     lazyCompilation: false,
     output: {
-      path: path.resolve(__dirname, "../out", name, mode),
+      path: path.resolve(__dirname, dev ? "../out/dev" : "../out", name, mode),
       publicPath: dev ? "/" + name + "/" : "./",
       clean: true,
     },
@@ -33,6 +33,7 @@ function project(env, { context, name, port, entry, optimization, plugins }) {
       host: "127.0.0.1",
       port: env.allProjects ? 8080 : port,
       static: false,
+      devMiddleware: { writeToDisk: true },
       hot: false,
       client: { overlay: { errors: true, warnings: false } },
       historyApiFallback: { index: "/" + name + "/index.html" },

@@ -72,6 +72,7 @@ plugins: process.env.CSS_CHUNKING === "1" ? [new CssChunkingPlugin()] : [],
 
 ## 复核结果
 
+- `pnpm dev` 默认将开发产物写入磁盘。可以直接对比 `out/dev/global/off/` 和 `out/dev/global/on/` 中的 CSS 文件。
 - `CSS_CHUNKING=0 pnpm build` 和 `CSS_CHUNKING=1 pnpm build` 分别生成 `out/<项目>/off` 和 `out/<项目>/on`。
 - 两个根目录服务都运行时，用 `npm run check:dev` 核对两个端口上的 16 个页面。
 - `npm run reproduce` 重新构建两组生产产物，在 Chrome 中测量样式并生成[交互文档](docs/index.html)。可以对照 [CSS 原文](results/css) 和 [Chrome 记录](results/rspack-results.json)。
