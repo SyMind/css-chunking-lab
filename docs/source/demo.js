@@ -149,14 +149,14 @@ options("mode", mode, (value) => {
   mode = value;
   update();
 });
-options("mixed", "off", (mode) =>
+options("mixed", "loose", (order) =>
   draw(
     "mixed",
-    "mixed",
-    mode,
-    mode === "off"
-      ? tips.off
-      : "B 也加载了特卖绿，但只有报名紫和禁用灰会覆盖基础蓝。禁用灰排在最后。",
+    order === "loose" ? "mixed-loose" : "mixed",
+    "on",
+    order === "loose"
+      ? "A 的禁用态正确。B 先加载了禁用灰，随后又被报名紫覆盖。"
+      : "禁用灰单独输出。A 和 B 都能把它放在各自的配色之后。",
   ),
 );
 function setupRuntime() {

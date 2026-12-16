@@ -20,7 +20,7 @@ try {
     }));
     console.log(status, errors);
     assert.equal(status.width, width);
-    assert(status.targets && status.headings === 5);
+    assert(status.targets && status.headings === 6);
     const log = p.locator("#call-log");
     const cssOrder = p.locator("#runtime .panel").last().locator(".order code");
     assert.equal(await log.textContent(), "尚未调用");
@@ -69,7 +69,8 @@ try {
           );
         assert.deepEqual(files, expected.files);
         assert.deepEqual(colors, expected.colors);
-        const wrong = mode === "off";
+        const wrong =
+          mode === "off" || (scenario === "mixed-loose" && id === "b");
         assert.equal(await panel.locator(".wrong").count(), Number(wrong));
       }
     }
@@ -85,10 +86,11 @@ try {
         await checkPair("scope", scenario, mode);
       }
     }
-    for (const mode of ["off", "on"]) {
-      await p.click("[data-mixed=" + mode + "]");
-      await checkPair("mixed", "mixed", mode);
-    }
+    await checkPair("mixed", "mixed-loose", "on");
+    await p.click('[data-mixed="strict"]');
+    await checkPair("mixed", "mixed", "on");
+    await p.click('[data-mixed="loose"]');
+    await checkPair("mixed", "mixed-loose", "on");
     await p.locator("#scope summary").first().click();
     assert.equal(
       await p.evaluate(() => document.documentElement.scrollWidth),

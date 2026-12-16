@@ -70,13 +70,20 @@ optimization: { splitChunks: { minSize: 0 } },
 plugins: process.env.CSS_CHUNKING === "1" ? [new CssChunkingPlugin()] : [],
 ```
 
-项目 01、02 用插件默认模式。项目 03、04 显式使用 `new CssChunkingPlugin({ strict: true })`，因为 Rspack 2.3.7 的默认插件在这两个例子中仍可能排错。想单独讲一个例子，可以进入该目录执行同样的命令，默认端口依次为 8081、8082、8083、8084。
+项目 01、02 用插件默认模式。项目 03、04 开启插件时使用 `strict: true`。想单独讲一个例子，可以进入该目录执行同样的命令，默认端口依次为 8081、8082、8083、8084。
+
+## 只比较默认模式和严格模式
+
+在仓库根目录运行 `CSS_CHUNKING=1 pnpm dev --port 8088`，项目 03 会用同一份源码构建两次。直接打开报名页，看看「名额已满」的颜色。
+
+- [默认模式](http://127.0.0.1:8088/mixed-loose/?page=b) 的禁用灰被合进第一份 CSS，按钮变紫。
+- [严格模式](http://127.0.0.1:8088/mixed/?page=b) 的禁用灰单独输出，排在报名紫之后，按钮保持灰色。
 
 ## 复核结果
 
 - `pnpm dev` 默认将开发产物写入磁盘。可以直接对比 `out/dev/global/off/` 和 `out/dev/global/on/` 中的 CSS 文件。
 - `CSS_CHUNKING=0 pnpm build` 和 `CSS_CHUNKING=1 pnpm build` 分别生成 `out/<项目>/off` 和 `out/<项目>/on`。
-- 两个根目录服务都运行时，用 `npm run check:dev` 核对两个端口上的 16 个页面。
+- 两个根目录服务都运行时，用 `npm run check:dev` 核对两个端口上的 18 个页面。
 - `npm run reproduce` 重新构建两组生产产物，在 Chrome 中测量样式并生成[交互文档](docs/index.html)。可以对照 [CSS 原文](results/css) 和 [Chrome 记录](results/rspack-results.json)。
 
 [阅读《为什么 CSS 需要单独的分包算法？》](docs/part-01.md)

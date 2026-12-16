@@ -7,12 +7,18 @@ const projects = {
 
 // Only the imports in a.js and b.js provide stylesheets.
 exports.template = ({ name, mode, all }) => {
-  const title = projects[name];
+  const loose = name === "mixed-loose";
+  const title = projects[loose ? "mixed" : name];
   const strict = name === "mixed" || name === "reversed";
   const strategy =
     mode === "off"
       ? "SplitChunks"
-      : "SplitChunks + CssChunkingPlugin" + (strict ? " (strict)" : "");
+      : "SplitChunks + CssChunkingPlugin" +
+        (strict ? " (strict: true)" : loose ? " (strict: false)" : "");
+  const compare =
+    all && mode === "on" && (name === "mixed" || loose)
+      ? '<p>对比报名页　<a href="/mixed-loose/?page=b">默认模式</a>　<a href="/mixed/?page=b">严格模式</a></p>'
+      : "";
   const nav = all
     ? Object.entries(projects)
         .map(([key, label]) =>
@@ -27,6 +33,7 @@ exports.template = ({ name, mode, all }) => {
     <nav>${nav}</nav>
     <h1>${title}</h1>
     <p>${strategy}　CSS_CHUNKING=${mode === "on" ? 1 : 0}</p>
+    ${compare}
     <p><a href="?page=a">Page A</a>　<a href="?page=b">Page B</a></p>
     <main></main>
     <footer><b>CSS 引用顺序</b><ol></ol></footer>

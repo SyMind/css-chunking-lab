@@ -308,6 +308,44 @@
           ]
         }
       }
+    },
+    {
+      "scenario": "mixed-loose",
+      "mode": "on",
+      "bytes": 241,
+      "assets": {
+        "295.css": 201,
+        "961.css": 40
+      },
+      "pages": {
+        "a": {
+          "files": [
+            "295.css"
+          ],
+          "classes": [
+            "base action_ct38v",
+            "base action_ct38v disabled"
+          ],
+          "colors": [
+            "rgb(4, 120, 87)",
+            "rgb(100, 116, 139)"
+          ]
+        },
+        "b": {
+          "files": [
+            "295.css",
+            "961.css"
+          ],
+          "classes": [
+            "base action",
+            "base action disabled"
+          ],
+          "colors": [
+            "rgb(124, 58, 237)",
+            "rgb(124, 58, 237)"
+          ]
+        }
+      }
     }
   ]
 }

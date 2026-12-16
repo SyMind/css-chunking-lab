@@ -179,26 +179,48 @@ B 匹配的规则   base        → signup → disabled
 
 <!-- scope-demo -->
 
-## 5. 哪些问题还会发生，为什么？
+## 5. 严格模式（strict）检查什么？
 
-### 混合样式需要更严格的顺序检查
+### 只改了特卖页，为什么报名页的按钮变紫了？
 
-项目 03 在项目 01 的基础上，只把 A 改为局部配色，B 继续使用全局 `.action`。现在 `base` 可以接上 A 的 `sale`，于是 `disabled` 也进入了候选。它能接着合并吗？
+假设团队逐页迁移到 CSS Modules。第一批只改了[特卖页 A](../examples/03-mixed/a.js) 的配色。[报名页 B](../examples/03-mixed/b.js) 仍用全局的 `signup.css`，两页共用按钮的基础样式和禁用态。
 
-- **默认模式（loose）** 从相对顺序推断模块依赖。B 的 `signup` 在 A 中没有出现，插件没能推断出 `disabled` 必须排在 `signup` 之后。
-- **严格模式（strict）** 逐条检查位置。A 里 `sale` 后面就是 `disabled`，但 B 只走到了 `base`，中间还隔着 `signup`。因此插件拒绝这次合并。
+```text
+A    base.css → sale.module.css → disabled.css
+B    base.css → signup.css      → disabled.css
+```
 
-看 Rspack 2.3.7 中「名额已满」的实际颜色。
+打开项目 03 的报名页，对比[默认模式](http://127.0.0.1:8088/mixed-loose/?page=b)和[严格模式](http://127.0.0.1:8088/mixed/?page=b)。两次都启用了插件，只改了 `strict`。
 
-| B 单独打开 | 实际文件分组 | 禁用按钮 |
+| 报名页 B | CSS 引用顺序 | 「名额已满」 |
 | --- | --- | --- |
-| [关闭插件](http://127.0.0.1:8080/mixed/?page=b) | [基础 · 禁用] → [报名] | 紫 ✗ |
 | 默认模式 | [基础 · 局部特卖 · 禁用] → [报名] | 紫 ✗ |
-| [严格模式](http://127.0.0.1:8088/mixed/?page=b) | [基础 · 局部特卖] → [报名] → [禁用] | 灰 ✓ |
+| 严格模式 | [基础 · 局部特卖] → [报名] → [禁用] | 灰 ✓ |
 
-项目 03 设置了 `strict: true`。去掉这个选项即可复现默认模式的结果。
+特卖绿的局部类名匹配不到报名按钮。让按钮变紫的是报名页自己的 `.action`，它排到了 `.disabled` 后面。
 
 <!-- mixed-demo -->
+
+### 两种模式在哪一步做出了不同选择？
+
+两种模式都先把 `base` 和 `sale` 合在一起。沿 A 往后看，下一项是 `disabled`。能把它也放进这份共享文件吗？
+
+**默认模式（loose）从相对顺序推断依赖。** 它会看每一处用到 `disabled` 的地方，前面是否都有 `signup`。B 有，A 没有。于是插件没把 `signup → disabled` 当作必须遵守的约束，允许禁用灰并入[第一份文件](../results/css/mixed-loose/on/295.css)。
+
+**严格模式（strict）检查每条相关序列的下一项。** 竖线左侧是已经合并的部分。
+
+```text
+A    base → sale ┃ disabled
+B    base        ┃ signup → disabled
+```
+
+在 A 里可以直接接上 `disabled`，在 B 里却会跳过 `signup`。**只要会跳过中间的规则，strict 就拒绝这次合并。** 于是[禁用灰](../results/css/mixed/on/981.css)单独输出，两页都能把它放在最后。
+
+```js
+new CssChunkingPlugin({ strict: true })
+```
+
+如果单独打开页面时发现默认模式改变了样式的覆盖顺序，可以尝试开启 `strict`。本例中，B 从 2 份 CSS 变成 3 份，两次都是 241 B，仍然会下载 A 的局部配色。
 
 ### 相反的顺序无法写进同一份共享文件
 
@@ -214,6 +236,8 @@ B    signup.module.css → sale.module.css      紫 → 绿
 打开 [关闭插件的 B](http://127.0.0.1:8080/reversed/?page=b)。终端报告 `Conflicting order`，生成的共享文件把紫色排在最后，B 的按钮也变成了紫色。
 
 项目 04 同样启用了 `strict`。对比开启后的 [A](http://127.0.0.1:8088/reversed/?page=a) 和 [B](http://127.0.0.1:8088/reversed/?page=b)。它们分别引用 `480.css → 45.css` 和 `45.css → 480.css`。同一对文件，两种引用顺序。这里想同时保留两种顺序，就得放弃合成一份。
+
+## 6. 保留导入顺序后，还有哪些问题？
 
 ### 分包器无法替应用决定级联意图
 
@@ -236,6 +260,6 @@ B    signup.module.css → sale.module.css      紫 → 绿
 
 ### 实验与源码
 
-两个开发服务器运行时，执行 `npm run check:dev` 核对各页的样式表内容、顺序和按钮颜色。执行 `npm run reproduce` 可重建 4 个项目开关前后的 8 组生产产物，并用 Chrome 验证 16 个独立页面。
+两个开发服务器运行时，执行 `npm run check:dev` 核对各页的样式表内容、顺序和按钮颜色。执行 `npm run reproduce` 可重建 4 个项目的 9 组生产产物，并用 Chrome 验证 18 个独立页面。项目 03 额外构建了一组默认模式的产物。
 
 完整源码在 `examples/`，CSS 产物在 `results/css/`，逐页实测记录在 `results/rspack-results.json`。JS 模块调用和合并两页配色是用于解释原理的假设场景，未计入 Rspack 构建结果。

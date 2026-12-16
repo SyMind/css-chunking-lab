@@ -41,6 +41,10 @@ const expected = {
     ["localSale", "localSignup"],
     ["localSignup", "localSale"],
   ],
+  "mixed-loose/on": [
+    ["base localSale disabled"],
+    ["base localSale disabled", "signup"],
+  ],
 };
 const gray = "rgb(100, 116, 139)",
   green = "rgb(4, 120, 87)",
@@ -96,15 +100,18 @@ for (const run of runs) {
       continue;
     }
     const local =
-      run.scenario === "local" || (run.scenario === "mixed" && id === "a");
+      run.scenario === "local" ||
+      (run.scenario.startsWith("mixed") && id === "a");
     const theme = id === "a" ? classes.localSale : classes.localSignup;
     const cls = "base " + (local ? theme : "action");
     assert.deepEqual(page.classes, [cls, cls + " disabled"]);
     const active = id === "a" ? green : purple;
-    // The shared chunk precedes the page color, overriding disabled gray only when off.
+    // In loose mode the local page works, but the global theme on B wins.
+    const disabledWins =
+      run.mode === "on" && !(run.scenario === "mixed-loose" && id === "b");
     assert.deepEqual(
       page.colors,
-      [active, run.mode === "on" ? gray : active],
+      [active, disabledWins ? gray : active],
       name + "/" + id,
     );
   }
