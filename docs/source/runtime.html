@@ -1,33 +1,34 @@
-<section class="lab" id="runtime" aria-label="模块工厂与缓存的简化模型">
-  <div class="kicker">实验 02　/　四次调用，几次执行？</div>
-  <p>两个文件的工厂都已注册。按顺序调用，留意第二次请求 base 时的日志。</p>
+<section class="lab" id="runtime" aria-label="比较 JS 调用顺序与 CSS 规则顺序">
+  <div class="kicker">实验 02　/　同样分成两个文件</div>
+  <p>逐步调用三个函数，看看 sale 能排在哪个位置。</p>
   <div class="twins">
     <section class="panel">
-      <h4>common.js</h4>
-      <div class="factory">
-        <code>base</code><span data-factory="base"></span>
+      <h4>JS · 按函数调用顺序执行</h4>
+      <div class="file-modules">
+        <code>common.js</code><span>base、disabled</span>
       </div>
-      <div class="factory">
-        <code>disabled</code><span data-factory="disabled"></span>
+      <div class="file-modules">
+        <code>sale.js</code><span>sale</span>
+      </div>
+      <div class="order" aria-live="polite">
+        执行日志<br /><code id="call-log">尚未调用</code>
       </div>
     </section>
     <section class="panel">
-      <h4>a.js</h4>
-      <div class="factory">
-        <code>sale</code><span data-factory="sale"></span>
+      <h4>CSS · 按样式表顺序展开</h4>
+      <div class="file-modules">
+        <code>common.css</code><span>base、disabled</span>
+      </div>
+      <div class="file-modules">
+        <code>sale.css</code><span>sale</span>
+      </div>
+      <div class="order">
+        规则顺序<br /><code>base → disabled → sale</code>
       </div>
     </section>
   </div>
   <div class="controls">
-    <button id="run-call">下一步</button>
+    <button id="run-call">调用 base()</button>
     <button id="reset-calls">重新开始</button>
   </div>
-  <div aria-live="polite">
-    <div id="call-result"></div>
-    <div>执行日志　<code id="call-log"></code></div>
-  </div>
-  <small
-    >这里运行的是上面简化的 JS
-    模型。每个模块第一次执行时向日志写入自己的名字。</small
-  >
 </section>

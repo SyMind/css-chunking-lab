@@ -462,7 +462,7 @@ h4 {
   text-decoration: underline;
   text-underline-offset: 3px;
 }
-.factory {
+.file-modules {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -479,7 +479,7 @@ h4 {
   background: var(--dim);
   cursor: default;
 }
-#call-result {
-  margin: 8px 0;
+#runtime .order {
+  margin-top: 12px;
   font-weight: 600;
 }

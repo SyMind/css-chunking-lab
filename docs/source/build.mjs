@@ -4,7 +4,7 @@ const read = (f) => fs.readFileSync(new URL(f, import.meta.url), "utf8");
 const md = read("../part-01.md");
 const nav = [
   "禁用按钮为什么变绿",
-  "JS 如何控制执行顺序",
+  "JS 和 CSS 的顺序",
   "从导入顺序推导分组",
   "分包能解决到哪一步",
 ];

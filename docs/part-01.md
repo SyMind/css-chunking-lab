@@ -37,71 +37,53 @@ SplitChunks          [基础蓝 · 禁用灰] → [特卖绿]
 
 这个例子里，SplitChunks 把基础蓝和禁用灰抽进了[同一个公共文件](../results/css/global/off/701.css)。[特卖绿](../results/css/global/off/267.css)排在它们之后，覆盖了禁用灰。
 
-## 2. JS 有模块工厂和缓存，CSS 的顺序由谁控制？
+## 2. JS 可以按需调用，CSS 按什么顺序生效？
 
-先把三段样式换成三个会打印日志的 JS 模块。A 希望看到 `base → sale → disabled`。假设 SplitChunks 把 `base` 和 `disabled` 放进 `common.js`，把 `sale` 留在 `a.js`。
+假设把 `base` 和 `disabled` 放进公共包，把 `sale` 留在页面包。还能保持 `base → sale → disabled` 的顺序吗？
 
-### 模块工厂把加载和执行分开
+### JS 可以逐个调用模块工厂
 
-Rspack 可以把模块代码包装成函数。公共 chunk 加载后，会把这些函数交给运行时。这些函数叫 **module factory**。执行公共文件时会运行注册代码，函数体里的业务逻辑可以等到入口需要它时再执行。
-
-```js
-// 简化模型。用名字代替模块 ID，省略 chunk 加载协议。
-const factories = {
-  // common.js 提供两个工厂
-  base()     { console.log("base") },
-  disabled() { console.log("disabled") },
-
-  // a.js 提供一个工厂
-  sale()     { console.log("sale") },
-}
-```
-
-这时三个工厂都已就绪，还没有一条业务日志。入口可以先调用公共包里的 `base`，再调用本页的 `sale`，最后回到公共包调用 `disabled`。文件怎么分组和模块何时执行可以分开决定。三个模块的代码已经下载好了，这里的延迟执行不需要再发起网络请求。
-
-### 缓存让第二次请求复用第一次的结果
-
-函数本身可以反复调用。假如按钮组件和页面都依赖 `base`，谁来保证它只初始化一次？看运行时查缓存的位置。
+Rspack 可以把 JS 模块的代码包装成函数，称为**模块工厂**。加载 chunk 时，运行时先注册这些函数，等用到相应模块时再调用。下面用三个函数模拟这个过程。
 
 ```js
-const cache = new Map()
+// common.js
+function base()     { console.log("base") }
+function disabled() { console.log("disabled") }
 
-function load(id) {
-  if (cache.has(id)) return cache.get(id).exports
+// sale.js
+function sale()     { console.log("sale") }
 
-  const module = { exports: {} }
-  cache.set(id, module)
-  factories[id](module, module.exports, load)
-  return module.exports
-}
-
-load("base")      // 执行，打印 base
-load("sale")      // 执行，打印 sale
-load("base")      // 同一个模块，命中缓存，没有新日志
-load("disabled")  // 执行，打印 disabled
+// 入口按依赖顺序调用
+base()
+sale()
+disabled()
 ```
+
+`base` 和 `disabled` 虽然写在同一个文件里，入口仍然可以在两次调用之间执行另一个文件里的 `sale()`。
+
+### 一个 `<link>` 引用整份 CSS
+
+**提取到样式表里的 CSS 没有像 JS 函数那样可以单独调用的执行单元。** Rspack 运行时能决定把 `<link>` 插在哪里。浏览器根据两点确定规则的先后。
+
+1. **文件之间**，看 `<link>` 在文档中的排列顺序。即使后面的文件先下载完，最终顺序也不变。
+2. **文件内部**，看规则在 CSS 文件中的书写顺序。
+
+假设页面先引用 `common.css`，再引用 `sale.css`。把两份样式表依次展开，就能看到「已售罄」匹配的三条规则。
+
+```css
+/* common.css */
+.ui_base     { background-color: #1e40af; } /* 基础蓝 */
+.ui_disabled { background-color: #64748b; } /* 禁用灰 */
+
+/* sale.css */
+.action      { background-color: #047857; } /* 特卖绿 */
+```
+
+这三条规则的优先级相同，排在最后的特卖绿生效。无论把 `sale.css` 的 `<link>` 放在哪里，都插不到 `common.css` 的两条规则之间。
 
 <!-- runtime-demo -->
 
-工厂提供调用时机，入口和依赖关系决定调用顺序，缓存负责复用。这一结论限定在**同一个运行时、同一个模块 ID、正常初始化**的场景。每次重新加载文档都会创建新的运行时。实际构建还可能把多个 JS 模块合并到同一个作用域里。
-
-### 回到刚才的产物，JS 工厂究竟控制了什么？
-
-打开项目 01 的 [共享 JS](http://127.0.0.1:8080/global/base_module_css-disabled_module_css.js) 和 [main.js](http://127.0.0.1:8080/global/main.js)。前者注册了基础和禁用模块的工厂，后者可以搜索 `__webpack_module_cache__` 和 `__webpack_require__`。上面的打印示例是教学模型，项目里这两个工厂实际导出的是 `ui_base`、`ui_disabled` 等类名。
-
-**读取类名的时机，无法改变外部样式表中声明的位置。** 这两个工厂不会在调用时把蓝色和灰色分别插入页面。颜色声明已经一起写在 [共享 CSS](http://127.0.0.1:8080/global/base_module_css-disabled_module_css.css) 里。
-
-```text
-JS   common.js 提供 base 和 disabled 两个调用点
-     调用 base → 调用 sale → 调用 disabled
-
-CSS  共享文件内部已经排好 base → disabled
-     另一个 <link> 只能放在整份文件之前或之后
-```
-
-浏览器会对所有匹配的声明做层叠。即使 JS 运行时已经缓存了模块导出的类名，浏览器也不会按打包器的模块 ID 跳过另一份样式表中的相同规则。
-
-到这里，分包器要回答的问题就更具体了。哪些样式可以一起加载？哪些规则必须分开，才能让其他规则插进来？
+要让两页在基础蓝和禁用灰之间插入各自的配色，分包时就得把这两段共享样式分开输出。
 
 ## 3. CssChunkingPlugin 怎样从 import 推导分组？
 
@@ -167,7 +149,7 @@ import { disabled } from "./disabled.module.css"
 | `buy.css` → `coupon.css` | 蓝 → 绿 → 蓝 | 蓝 ✗ | 蓝 ✓ |
 | `coupon.css` → `buy.css` | 蓝 → 蓝 → 绿 | 绿 ✓ | 蓝 ✓ |
 
-这里两个组件都用了 CSS Modules。它们引用的是同一个 `base.module.css`，所以拿到的也是同一个局部类名 `ui_base`。即使类名带上哈希，第二份基础样式仍然能匹配购买按钮。
+两个组件引用同一个 `base.module.css`，拿到的局部类名都是 `ui_base`。即使 JS 运行时从模块缓存里复用了这个类名，浏览器仍会让两份样式表里的 `.ui_base` 都参与层叠。
 
 #### 让两个组件引用同一份基础样式
 
