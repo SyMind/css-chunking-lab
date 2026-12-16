@@ -462,28 +462,6 @@ h4 {
   text-decoration: underline;
   text-underline-offset: 3px;
 }
-.file-modules {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 7px 0;
-  border-top: 1px solid var(--line);
-  font-size: 14px;
-}
-#run-call {
-  background: var(--teal);
-  color: white;
-}
-#run-call:disabled {
-  background: var(--dim);
-  cursor: default;
-}
-#runtime .order {
-  margin-top: 12px;
-  font-weight: 600;
-}
-
 #layout label {
   cursor: pointer;
 }

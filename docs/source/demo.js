@@ -224,40 +224,6 @@ function setupLayout() {
   });
 }
 setupLayout();
-function setupRuntime() {
-  const log = [];
-  const common = {
-    base() {
-      log.push("base");
-    },
-    disabled() {
-      log.push("disabled");
-    },
-  };
-  function sale() {
-    log.push("sale");
-  }
-
-  const calls = [common.base, sale, common.disabled];
-  const step = document.getElementById("run-call");
-  function render() {
-    const next = calls[log.length];
-    step.disabled = !next;
-    step.textContent = next ? "调用 " + next.name + "()" : "调用完成";
-    document.getElementById("call-log").textContent =
-      log.join(" → ") || "尚未调用";
-  }
-  step.onclick = () => {
-    calls[log.length]();
-    render();
-  };
-  document.getElementById("reset-calls").onclick = () => {
-    log.length = 0;
-    render();
-  };
-  render();
-}
-setupRuntime();
 const toc = Array.from(document.querySelectorAll("nav a"));
 function sync() {
   const start = toc

@@ -21,18 +21,6 @@ try {
     console.log(status, errors);
     assert.equal(status.width, width);
     assert(status.targets && status.headings === 6);
-    const log = p.locator("#call-log");
-    const cssOrder = p.locator("#runtime .panel").last().locator(".order code");
-    assert.equal(await log.textContent(), "尚未调用");
-    for (const expected of ["base", "base → sale", "base → sale → disabled"]) {
-      await p.click("#run-call");
-      assert.equal(await log.textContent(), expected);
-      assert.equal(await cssOrder.textContent(), "base → disabled → sale");
-    }
-    assert.equal(await p.locator("#run-call").isDisabled(), true);
-    await p.click("#reset-calls");
-    assert.equal(await log.textContent(), "尚未调用");
-    assert.equal(await p.locator("#run-call").isEnabled(), true);
     async function checkPair(section, scenario, mode) {
       const href = await p
         .locator("#" + section + " .open-demo")

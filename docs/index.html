@@ -463,28 +463,6 @@ h4 {
   text-decoration: underline;
   text-underline-offset: 3px;
 }
-.file-modules {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 7px 0;
-  border-top: 1px solid var(--line);
-  font-size: 14px;
-}
-#run-call {
-  background: var(--teal);
-  color: white;
-}
-#run-call:disabled {
-  background: var(--dim);
-  cursor: default;
-}
-#runtime .order {
-  margin-top: 12px;
-  font-weight: 600;
-}
-
 #layout label {
   cursor: pointer;
 }
@@ -574,43 +552,6 @@ disabled()
 .action   { background-color: #047857; } /* 特卖绿 */
 </code></pre>
 <p>这三条规则的优先级相同，排在最后的特卖绿生效。无论把 <code>sale.css</code> 的 <code>&lt;link&gt;</code> 放在哪里，都插不到 <code>common.css</code> 的两条规则之间。</p>
-<section class="lab" id="runtime" aria-label="比较 JS 调用顺序与 CSS 规则顺序">
-  <div class="kicker">实验 02　/　同样分成两个文件</div>
-  <p>逐步调用三个函数，看看 sale 能排在哪个位置。</p>
-  <div class="twins">
-    <section class="panel">
-      <h4>JS · 按函数调用顺序执行</h4>
-      <div class="file-modules">
-        <code>common.js</code><span>base、disabled</span>
-      </div>
-      <div class="file-modules">
-        <code>sale.js</code><span>sale</span>
-      </div>
-      <div class="order" aria-live="polite">
-        执行日志<br /><code id="call-log">尚未调用</code>
-      </div>
-    </section>
-    <section class="panel">
-      <h4>CSS · 按样式表顺序展开</h4>
-      <div class="file-modules">
-        <code>common.css</code><span>base、disabled</span>
-      </div>
-      <div class="file-modules">
-        <code>sale.css</code><span>sale</span>
-      </div>
-      <div class="order">
-        规则顺序<br /><code>base → disabled → sale</code>
-      </div>
-    </section>
-  </div>
-  <div class="controls">
-    <button id="run-call">调用 base()</button>
-    <button id="reset-calls">重新开始</button>
-  </div>
-</section>
-
-
-<p>要让两页在基础蓝和禁用灰之间插入各自的配色，分包时就得把这两段共享样式分开输出。</p>
 <h2 id="s3"><small>03</small>CssChunkingPlugin 如何给全局 CSS 分包？</h2>
 <p>回到<a href="../examples/01-global">项目 01</a>。既然两页的配色都排在基础蓝和禁用灰之间，能不能把特卖绿和报名紫放进同一个文件？</p>
 <pre><code class="language-css">/* sale.css */
@@ -687,7 +628,7 @@ B 匹配的规则   base        → signup → disabled
 </code></pre>
 <p>局部类名隔开了两页的配色，但每页的禁用按钮仍然同时匹配配色和 <code>.disabled</code>。禁用灰依然要排在最后。</p>
 <section class="lab" id="scope" aria-label="比较全局和局部配色">
-  <div class="kicker">实验 03　/　从 4 份 CSS 到 1 份</div>
+  <div class="kicker">实验 02　/　从 4 份 CSS 到 1 份</div>
   <p>
     保持插件开启，从「全局 CSS」切到「CSS Modules」。看 A 和 B
     各自加载了哪些文件。
@@ -723,7 +664,7 @@ import Footer from &quot;./Footer&quot;
 new CssChunkingPlugin({ strict: false }) // loose，默认值
 </code></pre>
 <section class="lab" id="layout" aria-label="文档站的两种 CSS 分包结果">
-  <div class="kicker">实验 04　/　同一份源码，两种分包结果</div>
+  <div class="kicker">实验 03　/　同一份源码，两种分包结果</div>
   <div class="controls" role="group" aria-label="选择页面">
     <button data-layout="a">文章页</button>
     <button data-layout="b">关于页</button>
@@ -1009,40 +950,6 @@ function setupLayout() {
   });
 }
 setupLayout();
-function setupRuntime() {
-  const log = [];
-  const common = {
-    base() {
-      log.push("base");
-    },
-    disabled() {
-      log.push("disabled");
-    },
-  };
-  function sale() {
-    log.push("sale");
-  }
-
-  const calls = [common.base, sale, common.disabled];
-  const step = document.getElementById("run-call");
-  function render() {
-    const next = calls[log.length];
-    step.disabled = !next;
-    step.textContent = next ? "调用 " + next.name + "()" : "调用完成";
-    document.getElementById("call-log").textContent =
-      log.join(" → ") || "尚未调用";
-  }
-  step.onclick = () => {
-    calls[log.length]();
-    render();
-  };
-  document.getElementById("reset-calls").onclick = () => {
-    log.length = 0;
-    render();
-  };
-  render();
-}
-setupRuntime();
 const toc = Array.from(document.querySelectorAll("nav a"));
 function sync() {
   const start = toc

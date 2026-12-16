@@ -22,7 +22,6 @@ const body = marked
   .replaceAll("<table>", '<div class="table"><table>')
   .replaceAll("</table>", "</table></div>")
   .replace("<!-- split-demo -->", () => read("split.html"))
-  .replace("<!-- runtime-demo -->", () => read("runtime.html"))
   .replace("<!-- scope-demo -->", () => read("scope.html"))
   .replace("<!-- layout-demo -->", () => read("layout.html"))
   .replace("<h3>实验与源码</h3>", '<h3 id="code">实验与源码</h3>');
