@@ -28,7 +28,18 @@ try {
         .evaluateAll((links) => links.map((a) => a.getAttribute("href")));
       assert.deepEqual(
         href,
-        reverse ? [] : ["demo.html#" + scenario + "/" + mode],
+        reverse
+          ? []
+          : ["a", "b"].map(
+              (id) =>
+                "http://127.0.0.1:8080/" +
+                scenario +
+                "/" +
+                mode +
+                "/" +
+                id +
+                ".html",
+            ),
       );
       const run = runs.find(
         (r) =>

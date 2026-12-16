@@ -5,19 +5,27 @@
     "node": ">=22"
   },
   "scripts": {
-    "dev": "node scripts/serve.cjs",
-    "demo": "node scripts/serve.cjs",
-    "build": "node scripts/build.cjs",
+    "dev": "rspack dev",
+    "dev:global": "rspack dev --config examples/01-global/rspack.config.cjs",
+    "dev:local": "rspack dev --config examples/02-local/rspack.config.cjs",
+    "dev:mixed": "rspack dev --config examples/03-mixed/rspack.config.cjs",
+    "dev:reversed": "rspack dev --config examples/04-reversed/rspack.config.cjs",
+    "build": "rspack build",
     "docs": "node docs/source/build.mjs",
-    "check:docs": "node docs/source/check.mjs && node docs/source/check-demo.mjs",
+    "check:docs": "node docs/source/check.mjs",
     "test": "npm run build && npm run check",
     "lab:rspack": "node scripts/rspack-test.cjs",
     "reproduce": "npm run lab:rspack && npm run docs && npm run check",
-    "check": "node scripts/verify.cjs && npm run check:docs"
+    "check": "node scripts/verify.cjs && npm run check:docs",
+    "check:dev": "node scripts/check-dev.cjs"
   },
   "dependencies": {
     "@rspack/core": "2.3.7",
     "marked": "16.4.2",
     "playwright-core": "1.66.0"
+  },
+  "devDependencies": {
+    "@rspack/cli": "2.3.7",
+    "@rspack/dev-server": "2.2.3"
   }
 }

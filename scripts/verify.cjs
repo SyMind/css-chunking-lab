@@ -26,7 +26,24 @@ const expected = {
     ["base", "sale", "disabled"],
     ["base", "signup", "disabled"],
   ],
+  "local/off": [["base localSale disabled"], ["base localSignup disabled"]],
+  "local/common": [
+    ["base disabled", "localSale"],
+    ["base disabled", "localSignup"],
+  ],
+  "local/on": [
+    ["base localSale localSignup disabled"],
+    ["base localSale localSignup disabled"],
+  ],
+  "local/strict": [
+    ["base localSale localSignup disabled"],
+    ["base localSale localSignup disabled"],
+  ],
   "mixed/off": [["base localSale disabled"], ["base signup disabled"]],
+  "mixed/common": [
+    ["base disabled", "localSale"],
+    ["base disabled", "signup"],
+  ],
   "mixed/on": [
     ["base localSale disabled"],
     ["base localSale disabled", "signup"],
@@ -35,14 +52,12 @@ const expected = {
     ["base localSale", "disabled"],
     ["base localSale", "signup", "disabled"],
   ],
-  "local/off": [["base localSale disabled"], ["base localSignup disabled"]],
-  "local/on": [
-    ["base localSale localSignup disabled"],
-    ["base localSale localSignup disabled"],
-  ],
-  "local/strict": [
-    ["base localSale localSignup disabled"],
-    ["base localSale localSignup disabled"],
+  "reversed/off": [["localSale localSignup"], ["localSignup localSale"]],
+  "reversed/common": [["localSale localSignup"], ["localSale localSignup"]],
+  "reversed/on": [["localSale localSignup"], ["localSale localSignup"]],
+  "reversed/strict": [
+    ["localSale", "localSignup"],
+    ["localSignup", "localSale"],
   ],
 };
 const gray = "rgb(100, 116, 139)",
@@ -81,6 +96,14 @@ for (const run of runs) {
       expected[name][i],
       name + "/" + id,
     );
+    if (run.scenario === "reversed") {
+      const preservesOrder = run.mode === "off" || run.mode === "strict";
+      assert.deepEqual(page.classes, ["ui_sale ui_signup"]);
+      assert.deepEqual(page.colors, [
+        id === "b" && preservesOrder ? green : purple,
+      ]);
+      continue;
+    }
     const local =
       run.scenario === "local" || (run.scenario === "mixed" && id === "a");
     const cls =
@@ -89,7 +112,7 @@ for (const run of runs) {
     // Record known failures explicitly so a change in either direction is visible.
     const active = id === "a" && name !== "global/all" ? green : purple;
     const disabled =
-      name === "global/common" || (name === "mixed/on" && id === "b")
+      run.mode === "common" || (name === "mixed/on" && id === "b")
         ? active
         : gray;
     assert.deepEqual(page.colors, [active, disabled], name + "/" + id);

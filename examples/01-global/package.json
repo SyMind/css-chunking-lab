@@ -1,0 +1,8 @@
+{
+  "name": "css-chunking-01-global",
+  "private": true,
+  "scripts": {
+    "dev": "rspack dev",
+    "build": "rspack build"
+  }
+}

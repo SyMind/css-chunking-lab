@@ -202,6 +202,155 @@
       }
     },
     {
+      "scenario": "local",
+      "mode": "off",
+      "bytes": 406,
+      "assets": {
+        "a.css": 202,
+        "b.css": 204
+      },
+      "pages": {
+        "a": {
+          "files": [
+            "a.css"
+          ],
+          "classes": [
+            "ui_base ui_sale",
+            "ui_base ui_sale ui_disabled"
+          ],
+          "colors": [
+            "rgb(4, 120, 87)",
+            "rgb(100, 116, 139)"
+          ]
+        },
+        "b": {
+          "files": [
+            "b.css"
+          ],
+          "classes": [
+            "ui_base ui_signup",
+            "ui_base ui_signup ui_disabled"
+          ],
+          "colors": [
+            "rgb(124, 58, 237)",
+            "rgb(100, 116, 139)"
+          ]
+        }
+      }
+    },
+    {
+      "scenario": "local",
+      "mode": "common",
+      "bytes": 245,
+      "assets": {
+        "a.css": 41,
+        "b.css": 43,
+        "common.css": 161
+      },
+      "pages": {
+        "a": {
+          "files": [
+            "common.css",
+            "a.css"
+          ],
+          "classes": [
+            "ui_base ui_sale",
+            "ui_base ui_sale ui_disabled"
+          ],
+          "colors": [
+            "rgb(4, 120, 87)",
+            "rgb(4, 120, 87)"
+          ]
+        },
+        "b": {
+          "files": [
+            "common.css",
+            "b.css"
+          ],
+          "classes": [
+            "ui_base ui_signup",
+            "ui_base ui_signup ui_disabled"
+          ],
+          "colors": [
+            "rgb(124, 58, 237)",
+            "rgb(124, 58, 237)"
+          ]
+        }
+      }
+    },
+    {
+      "scenario": "local",
+      "mode": "on",
+      "bytes": 245,
+      "assets": {
+        "820.css": 245
+      },
+      "pages": {
+        "a": {
+          "files": [
+            "820.css"
+          ],
+          "classes": [
+            "ui_base ui_sale",
+            "ui_base ui_sale ui_disabled"
+          ],
+          "colors": [
+            "rgb(4, 120, 87)",
+            "rgb(100, 116, 139)"
+          ]
+        },
+        "b": {
+          "files": [
+            "820.css"
+          ],
+          "classes": [
+            "ui_base ui_signup",
+            "ui_base ui_signup ui_disabled"
+          ],
+          "colors": [
+            "rgb(124, 58, 237)",
+            "rgb(100, 116, 139)"
+          ]
+        }
+      }
+    },
+    {
+      "scenario": "local",
+      "mode": "strict",
+      "bytes": 245,
+      "assets": {
+        "820.css": 245
+      },
+      "pages": {
+        "a": {
+          "files": [
+            "820.css"
+          ],
+          "classes": [
+            "ui_base ui_sale",
+            "ui_base ui_sale ui_disabled"
+          ],
+          "colors": [
+            "rgb(4, 120, 87)",
+            "rgb(100, 116, 139)"
+          ]
+        },
+        "b": {
+          "files": [
+            "820.css"
+          ],
+          "classes": [
+            "ui_base ui_signup",
+            "ui_base ui_signup ui_disabled"
+          ],
+          "colors": [
+            "rgb(124, 58, 237)",
+            "rgb(100, 116, 139)"
+          ]
+        }
+      }
+    },
+    {
       "scenario": "mixed",
       "mode": "off",
       "bytes": 403,
@@ -234,6 +383,46 @@
           "colors": [
             "rgb(124, 58, 237)",
             "rgb(100, 116, 139)"
+          ]
+        }
+      }
+    },
+    {
+      "scenario": "mixed",
+      "mode": "common",
+      "bytes": 242,
+      "assets": {
+        "a.css": 41,
+        "b.css": 40,
+        "common.css": 161
+      },
+      "pages": {
+        "a": {
+          "files": [
+            "common.css",
+            "a.css"
+          ],
+          "classes": [
+            "ui_base ui_sale",
+            "ui_base ui_sale ui_disabled"
+          ],
+          "colors": [
+            "rgb(4, 120, 87)",
+            "rgb(4, 120, 87)"
+          ]
+        },
+        "b": {
+          "files": [
+            "common.css",
+            "b.css"
+          ],
+          "classes": [
+            "ui_base action",
+            "ui_base action ui_disabled"
+          ],
+          "colors": [
+            "rgb(124, 58, 237)",
+            "rgb(124, 58, 237)"
           ]
         }
       }
@@ -318,12 +507,12 @@
       }
     },
     {
-      "scenario": "local",
+      "scenario": "reversed",
       "mode": "off",
-      "bytes": 406,
+      "bytes": 168,
       "assets": {
-        "a.css": 202,
-        "b.css": 204
+        "a.css": 84,
+        "b.css": 84
       },
       "pages": {
         "a": {
@@ -331,12 +520,10 @@
             "a.css"
           ],
           "classes": [
-            "ui_base ui_sale",
-            "ui_base ui_sale ui_disabled"
+            "ui_sale ui_signup"
           ],
           "colors": [
-            "rgb(4, 120, 87)",
-            "rgb(100, 116, 139)"
+            "rgb(124, 58, 237)"
           ]
         },
         "b": {
@@ -344,84 +531,109 @@
             "b.css"
           ],
           "classes": [
-            "ui_base ui_signup",
-            "ui_base ui_signup ui_disabled"
+            "ui_sale ui_signup"
           ],
           "colors": [
-            "rgb(124, 58, 237)",
-            "rgb(100, 116, 139)"
+            "rgb(4, 120, 87)"
           ]
         }
       }
     },
     {
-      "scenario": "local",
+      "scenario": "reversed",
+      "mode": "common",
+      "bytes": 84,
+      "assets": {
+        "common.css": 84
+      },
+      "pages": {
+        "a": {
+          "files": [
+            "common.css"
+          ],
+          "classes": [
+            "ui_sale ui_signup"
+          ],
+          "colors": [
+            "rgb(124, 58, 237)"
+          ]
+        },
+        "b": {
+          "files": [
+            "common.css"
+          ],
+          "classes": [
+            "ui_sale ui_signup"
+          ],
+          "colors": [
+            "rgb(124, 58, 237)"
+          ]
+        }
+      }
+    },
+    {
+      "scenario": "reversed",
       "mode": "on",
-      "bytes": 245,
+      "bytes": 84,
       "assets": {
-        "820.css": 245
+        "287.css": 84
       },
       "pages": {
         "a": {
           "files": [
-            "820.css"
+            "287.css"
           ],
           "classes": [
-            "ui_base ui_sale",
-            "ui_base ui_sale ui_disabled"
+            "ui_sale ui_signup"
           ],
           "colors": [
-            "rgb(4, 120, 87)",
-            "rgb(100, 116, 139)"
+            "rgb(124, 58, 237)"
           ]
         },
         "b": {
           "files": [
-            "820.css"
+            "287.css"
           ],
           "classes": [
-            "ui_base ui_signup",
-            "ui_base ui_signup ui_disabled"
+            "ui_sale ui_signup"
           ],
           "colors": [
-            "rgb(124, 58, 237)",
-            "rgb(100, 116, 139)"
+            "rgb(124, 58, 237)"
           ]
         }
       }
     },
     {
-      "scenario": "local",
+      "scenario": "reversed",
       "mode": "strict",
-      "bytes": 245,
+      "bytes": 84,
       "assets": {
-        "820.css": 245
+        "45.css": 43,
+        "480.css": 41
       },
       "pages": {
         "a": {
           "files": [
-            "820.css"
+            "480.css",
+            "45.css"
           ],
           "classes": [
-            "ui_base ui_sale",
-            "ui_base ui_sale ui_disabled"
+            "ui_sale ui_signup"
           ],
           "colors": [
-            "rgb(4, 120, 87)",
-            "rgb(100, 116, 139)"
+            "rgb(124, 58, 237)"
           ]
         },
         "b": {
           "files": [
-            "820.css"
+            "45.css",
+            "480.css"
           ],
           "classes": [
-            "ui_base ui_signup",
-            "ui_base ui_signup ui_disabled"
+            "ui_sale ui_signup"
           ],
           "colors": [
-            "rgb(124, 58, 237)",
-            "rgb(100, 116, 139)"
+            "rgb(4, 120, 87)"
           ]
         }
       }

@@ -6,6 +6,8 @@
 
 我们只用 Rspack 构建两个独立的 HTML。每次都在全新的浏览器环境里打开其中一页。即使另一个页面从未打开过，分包方式也可能改变眼前的颜色。
 
+想跟着操作，可以在仓库根目录安装依赖后运行 `pnpm dev`，打开 [Page A](http://127.0.0.1:8080/global/off/a.html) 和 [Page B](http://127.0.0.1:8080/global/off/b.html)。每个链接都直接加载独立的 Rspack 入口。文中数字文件名来自生产构建，开发模式下文件名会包含模块名。
+
 ## 1. 两个页面共用一个按钮
 
 组件库提供一个 `Button`。它有自己的基础样式，同时允许调用方通过 `className` 传入页面配色和禁用态。这种写法很常见，最后生效的颜色取决于同一个按钮上匹配的几条规则。
@@ -153,7 +155,7 @@ b.html    358.css    →    961.css    →    425.css
 很多应用会让共享组件接收页面传进来的局部类名。现在只改中间那条配色规则，保持按钮、背景色和导入位置不变。
 
 ```js
-// a-local.js
+// examples/02-local/a.js
 import { Button } from "./Button.js"
 import { sale } from "./sale.module.css"
 import { disabled } from "./disabled.module.css"
@@ -184,6 +186,19 @@ A 用 `.ui_sale`，B 用 `.ui_signup`。插件把四个模块合成了同一份 
 
 <!-- scope-demo -->
 
+### 当 A、B 需要完全相反的顺序
+
+最后打开 `examples/04-reversed/`。两个页面的按钮都使用 `ui_sale ui_signup`，只改 JavaScript 导入顺序。
+
+```text
+A    sale.module.css   → signup.module.css    绿 → 紫
+B    signup.module.css → sale.module.css      紫 → 绿
+```
+
+这次两个局部类名都在同一个按钮上，所以两条规则都能命中。看 [B 的原始顺序](http://127.0.0.1:8080/reversed/off/b.html)，按钮是绿的。再看 [强制抽公共包](http://127.0.0.1:8080/reversed/common/b.html) 和 [默认插件](http://127.0.0.1:8080/reversed/on/b.html)。这两组构建都发出 `Conflicting order` 警告，最终把两条规则按绿、紫的顺序写进同一份文件，B 也变成了紫色。
+
+切换到 [strict 下的 A](http://127.0.0.1:8080/reversed/strict/a.html) 和 [strict 下的 B](http://127.0.0.1:8080/reversed/strict/b.html)，对比页面底部的链接。两页共用相同的两份文件，引用顺序相反。这次必须分开，才能同时满足两个入口。
+
 ## 5. 怎样判断一次分包是否正确？
 
 读一份构建结果时，先选定一个 HTML，沿着它实际引用的 CSS 检查三件事。
@@ -202,4 +217,4 @@ A 用 `.ui_sale`，B 用 `.ui_signup`。插件把四个模块合成了同一份 
 
 ### 实验与源码
 
-运行 `npm run reproduce` 可重建 11 组配置。每组生成两个 HTML，在独立的 Chrome 上下文里分别读取样式表顺序、按钮类名与计算背景色。完整源码在 `examples/rspack/`，逐文件产物在 `results/css/`，测量记录在 `results/rspack-results.json`。只有手动交换公共包位置属于演示推演。
+运行 `npm run reproduce` 可重建 17 组配置。每组生成两个 HTML，在独立的 Chrome 上下文里分别读取样式表顺序、按钮类名与计算背景色。四个项目的完整源码在 `examples/`，逐文件产物在 `results/css/`，测量记录在 `results/rspack-results.json`。只有手动交换公共包位置属于演示推演。

@@ -6,14 +6,14 @@ const { chromium } = require("playwright-core");
 const { buildAll } = require("./build.cjs");
 
 // Each HTML gets a fresh browser context. No scripts append or reorder links.
-async function openPage(browser, dir, id) {
+async function openPage(browser, url) {
   const page = await browser.newPage();
   const errors = [];
   page.on("pageerror", (err) => errors.push(err.message));
   page.setDefaultTimeout(5000);
   try {
-    await page.goto(pathToFileURL(path.join(dir, id + ".html")).href);
-    await page.waitForSelector("main button:disabled");
+    await page.goto(url);
+    await page.waitForSelector("main button");
     const data = await page.evaluate(() => {
       const buttons = [...document.querySelectorAll("main button")];
       return {
@@ -26,6 +26,13 @@ async function openPage(browser, dir, id) {
         ),
       };
     });
+    if (url.startsWith("http:")) {
+      assert.deepEqual(
+        await page.locator("footer a").allTextContents(),
+        data.files,
+      );
+      assert.equal(await page.locator("iframe").count(), 0);
+    }
     assert.deepEqual(errors, []);
     return data;
   } finally {
@@ -57,7 +64,11 @@ async function main() {
         assets[name] = css.length;
       }
       const pages = {};
-      for (const id of ["a", "b"]) pages[id] = await openPage(browser, dir, id);
+      for (const id of ["a", "b"])
+        pages[id] = await openPage(
+          browser,
+          pathToFileURL(path.join(dir, id + ".html")).href,
+        );
       const bytes = Object.values(assets).reduce((sum, n) => sum + n, 0);
       console.log(
         config.name,
@@ -74,7 +85,9 @@ async function main() {
     JSON.stringify(report, null, 2) + "\n",
   );
 }
-main().catch((err) => {
-  console.error(err);
-  process.exitCode = 1;
-});
+module.exports = { openPage };
+if (require.main === module)
+  main().catch((err) => {
+    console.error(err);
+    process.exitCode = 1;
+  });

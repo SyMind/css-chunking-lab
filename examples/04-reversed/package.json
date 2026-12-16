@@ -1,0 +1,8 @@
+{
+  "name": "css-chunking-04-reversed",
+  "private": true,
+  "scripts": {
+    "dev": "rspack dev",
+    "build": "rspack build"
+  }
+}

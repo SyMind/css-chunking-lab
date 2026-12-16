@@ -107,11 +107,14 @@ function draw(id, scenario, mode, tip) {
   const detail = section.querySelector(".detail");
   detail.textContent = tip;
   if (!reverse) {
-    const demo = make("a", "open-demo", "打开这组 Rspack 产物 ↗");
-    demo.href = "demo.html#" + scenario + "/" + mode;
-    demo.target = "_blank";
-    demo.rel = "noopener";
-    detail.append(" ", demo);
+    for (const id of ["a", "b"]) {
+      const link = make("a", "open-demo", "打开 " + id.toUpperCase() + " ↗");
+      link.href =
+        "http://127.0.0.1:8080/" + scenario + "/" + mode + "/" + id + ".html";
+      link.target = "_blank";
+      link.rel = "noopener";
+      detail.append("　", link);
+    }
   }
 }
 const tips = {
