@@ -6,4 +6,4 @@ const projects = [
 ];
 
 module.exports = (env = {}) =>
-  projects.flatMap((create) => create({ ...env, allProjects: true }));
+  projects.map((create) => create({ ...env, allProjects: true }));

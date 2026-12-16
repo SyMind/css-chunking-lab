@@ -1,69 +1,79 @@
-# 用 rspack dev 讲 CSS 分包
+# 用 rspack dev 演示 CSS 分包
 
-四个 Rspack 项目，每个项目有自己的 `a.js`、`b.js`、CSS 和 `rspack.config.cjs`。打开的就是入口生成的 HTML。切换配置时，浏览器加载另一份文档，可以直接在 DevTools 里对比请求和规则顺序。
+同一个项目，同一份 SplitChunks 配置。只切换 `CSS_CHUNKING`，观察按钮颜色和 CSS 文件顺序。
 
-[阅读《为什么 CSS 需要单独的分包算法？》](docs/part-01.md) · [打开交互版源码](docs/index.html)
+## 先跑第一个例子
 
-讲解时先对比特卖页抽公共包前后的 CSS，再用模块工厂和缓存解释为什么 JS 可以分开安排加载与执行。接着从两个入口的导入顺序推导 CSS 分组，最后用混合配色、相反顺序和同文档切页说明边界。
-
-## 启动
-
-使用 Node.js 22 或更高版本。在仓库根目录运行以下命令。
+在仓库根目录安装依赖，使用 Node.js 22 或更高版本。
 
 ```sh
 pnpm install
-pnpm dev
+CSS_CHUNKING=0 pnpm dev
 ```
 
-也可以使用 `npm ci --ignore-scripts` 和 `npm run dev`。根目录的 `dev` 脚本直接执行 `rspack dev`。[根配置](rspack.config.cjs) 将四个项目放在同一个端口上，各组配置的资源路径互相隔离。
+打开 [特卖页 · 关闭插件](http://127.0.0.1:8080/global/?page=a)。「已售罄」应该是灰色，却和「立即购买」一样是绿色。
 
-先打开 [A · 限时特卖](http://127.0.0.1:8080/global/off/a.html) 和 [B · 活动报名](http://127.0.0.1:8080/global/off/b.html)。页面上方的链接可以切换项目、分包策略和入口。页面下方按实际 `<link>` 顺序列出 CSS，点击文件名可查看原文。
-
-## 按顺序演示
-
-| 项目与配置 | 先看哪里 | 再比较什么 |
-| --- | --- | --- |
-| [01 全局配色](examples/01-global/rspack.config.cjs) | [A 的默认产物](http://127.0.0.1:8080/global/off/a.html) | [合成一份](http://127.0.0.1:8080/global/all/a.html)让购买按钮变紫，[只抽公共包](http://127.0.0.1:8080/global/common/a.html)让禁用按钮变绿。[开启插件](http://127.0.0.1:8080/global/on/a.html)后恢复绿和灰。 |
-| [02 局部配色](examples/02-local/rspack.config.cjs) | [A 的公共包](http://127.0.0.1:8080/local/common/a.html) | [开启插件](http://127.0.0.1:8080/local/on/a.html)后两页共用一份 CSS。特卖绿和报名紫使用不同局部类名，只有一条命中。 |
-| [03 混合配色](examples/03-mixed/rspack.config.cjs) | [B 的默认插件](http://127.0.0.1:8080/mixed/on/b.html) | A 使用局部类名，B 使用全局类名。观察「名额已满」为什么是紫色，再打开 [strict](http://127.0.0.1:8080/mixed/strict/b.html) 看禁用灰的位置。 |
-| [04 相反顺序](examples/04-reversed/rspack.config.cjs) | [B 的默认顺序](http://127.0.0.1:8080/reversed/off/b.html) | 两个局部类名同时命中一个按钮。[公共包](http://127.0.0.1:8080/reversed/common/b.html)和[默认插件](http://127.0.0.1:8080/reversed/on/b.html)都让 B 变紫。对比 strict 的 [A](http://127.0.0.1:8080/reversed/strict/a.html) 和 [B](http://127.0.0.1:8080/reversed/strict/b.html)，同一对文件的顺序相反。 |
-
-第四个项目的 `reversed/common` 和 `reversed/on` 会在终端打印 `Conflicting order`。这是故意保留的冲突。观察按钮的背景色时，可以在 Elements 面板查看被覆盖的声明。
-
-### 只启动一个项目
-
-安装一次根目录依赖后，可以进入任意项目执行 `pnpm dev`。例如单独演示混合配色时运行以下命令。
+另开一个终端，仍在仓库根目录运行以下命令。
 
 ```sh
-cd examples/03-mixed
-pnpm dev
+CSS_CHUNKING=1 pnpm dev --port 8088
 ```
 
-从根目录也可指定配置文件。单独启动时请使用对应项目的端口。
+打开 [特卖页 · 开启插件](http://127.0.0.1:8088/global/?page=a)。「已售罄」恢复灰色。对照两页底部的 CSS 链接就能看到原因。
 
-| 目录 | 根目录命令 | 单独启动的页面 |
-| --- | --- | --- |
-| [01-global](examples/01-global) | `pnpm dev:global` | [8081 · 全局](http://127.0.0.1:8081/global/off/a.html) |
-| [02-local](examples/02-local) | `pnpm dev:local` | [8082 · 局部](http://127.0.0.1:8082/local/off/a.html) |
-| [03-mixed](examples/03-mixed) | `pnpm dev:mixed` | [8083 · 混合](http://127.0.0.1:8083/mixed/on/b.html) |
-| [04-reversed](examples/04-reversed) | `pnpm dev:reversed` | [8084 · 顺序冲突](http://127.0.0.1:8084/reversed/strict/b.html) |
+```text
+关闭   [基础蓝 · 禁用灰] → [特卖绿]             最后命中绿色
+开启   [基础蓝] → [特卖绿] → [禁用灰]           最后命中灰色
+```
 
-## 配置差异
+两条命令都执行 `rspack dev`。端口只用于并排演示。也可以停止第一个进程，改用 `CSS_CHUNKING=1 pnpm dev`，刷新原来的地址。省略变量时默认关闭，修改变量后要重新启动。
 
-每个项目的 `rspack.config.cjs` 中都写出了分包配置。[公共配置](examples/project.cjs) 负责原生 CSS、入口 HTML、输出目录和开发服务器。[模板](examples/template.cjs) 只在开发时加上导航和实际样式表链接。开发服务器关闭 HMR，方便在重新加载的文档里检查样式表。修改分包配置后需要重启对应的开发服务器。
+## 四个例子
 
-| 路径 | 分包策略 |
-| --- | --- |
-| `off` | 保留默认 SplitChunks，关闭 CSS 分包插件 |
-| `all` | 手动配置 SplitChunks，`minChunks: 1` 强制合并全部 CSS，仅项目 01 |
-| `common` | 手动配置 SplitChunks，`minChunks: 2` 强制抽取两页共享的 CSS |
-| `on` | 保留默认 SplitChunks，加入 `new CssChunkingPlugin()` |
-| `strict` | 保留默认 SplitChunks，加入 `new CssChunkingPlugin({ strict: true })` |
+| 源码 | 关闭插件 | 开启插件 | 讲解重点 |
+| --- | --- | --- | --- |
+| [01 全局配色](examples/01-global) | [A · 绿](http://127.0.0.1:8080/global/?page=a) | [A · 灰](http://127.0.0.1:8088/global/?page=a) | 禁用态单独输出，页面配色可以放在中间 |
+| [02 局部配色](examples/02-local) | [A · 绿](http://127.0.0.1:8080/local/?page=a) | [A · 灰](http://127.0.0.1:8088/local/?page=a) | 两页的局部类名不同，可以合成一份 CSS |
+| [03 混合配色](examples/03-mixed) | [B · 紫](http://127.0.0.1:8080/mixed/?page=b) | [B · 灰](http://127.0.0.1:8088/mixed/?page=b) | A 用局部类，B 用全局类。strict 让禁用灰排在最后 |
+| [04 相反顺序](examples/04-reversed) | [B · 紫](http://127.0.0.1:8080/reversed/?page=b) | [B · 绿](http://127.0.0.1:8088/reversed/?page=b) | 相同的两个类，A、B 导入顺序相反。strict 允许两页反向引用同一对文件 |
 
-默认 SplitChunks 在这些小项目中会重复输出共享样式，页面颜色正确。强制合并和强制抽取是额外的对照配置。
+前三组看禁用按钮，最后一组看唯一的主题按钮。项目 04 在关闭插件时出现的 `Conflicting order` 是预期现象。
 
-## 构建与验证
+## 看路由
 
-- `pnpm build` 执行 `rspack build`。生产产物位于 `out/<项目>/<策略>/`，可以直接打开 `a.html` 或 `b.html`。生产模式和开发模式的文件名不同。
-- `npm run reproduce` 用 Google Chrome 采集 17 组生产构建、34 次独立加载的结果，更新 [CSS 产物](results/css)、[浏览器记录](results/rspack-results.json) 和 [交互文档](docs/index.html)。
-- 根目录 `pnpm dev` 运行期间，在另一终端执行 `npm run check:dev`，逐页核对开发模式的背景色、类名、样式表顺序和文件内容。
+四个项目都只有一个 `index.html` 和一个 JS 入口。打开 [index.js](examples/01-global/index.js)，路由选择只有两行。
+
+```js
+const page = new URLSearchParams(location.search).get("page")
+const route = page === "b" ? import("./b.js") : import("./a.js")
+```
+
+直接打开 `?page=a` 或 `?page=b`。路由链接会重新加载文档，避免上一页的样式干扰结果。初始 HTML 没有 CSS 链接，Rspack 运行时根据动态导入插入样式表。打开 DevTools 的 Network 面板，筛选 CSS，再刷新页面。
+
+## 看配置
+
+每个目录只有一份 `rspack.config.cjs`。两次构建都保留以下设置。
+
+```js
+optimization: { splitChunks: { minSize: 0 } },
+```
+
+`import()` 创建了异步分包点，沿用 SplitChunks 默认的异步范围即可。`minSize: 0` 让几行 CSS 就能触发抽取。
+
+[公共配置](examples/project.cjs) 设了 `lazyCompilation: false`，确保开发服务器首次编译就能同时看到两条路由。否则只访问 A 时，B 可能还没编译，公共包也不会出现。浏览器仍只执行所选路由的 `import()`。
+
+[项目 01 的开关](examples/01-global/rspack.config.cjs)只有一行。
+
+```js
+plugins: process.env.CSS_CHUNKING === "1" ? [new CssChunkingPlugin()] : [],
+```
+
+项目 01、02 用插件默认模式。项目 03、04 显式使用 `new CssChunkingPlugin({ strict: true })`，因为 Rspack 2.3.7 的默认插件在这两个例子中仍可能排错。想单独讲一个例子，可以进入该目录执行同样的命令，默认端口依次为 8081、8082、8083、8084。
+
+## 复核结果
+
+- `CSS_CHUNKING=0 pnpm build` 和 `CSS_CHUNKING=1 pnpm build` 分别生成 `out/<项目>/off` 和 `out/<项目>/on`。
+- 两个根目录服务都运行时，用 `npm run check:dev` 核对两个端口上的 16 个页面。
+- `npm run reproduce` 重新构建两组生产产物，在 Chrome 中测量样式并生成[交互文档](docs/index.html)。可以对照 [CSS 原文](results/css) 和 [Chrome 记录](results/rspack-results.json)。
+
+[阅读《为什么 CSS 需要单独的分包算法？》](docs/part-01.md)

@@ -12,50 +12,32 @@ const rules = {
   disabled: ["ui_disabled", "#64748b"],
 };
 const expected = {
-  "global/off": [["base sale disabled"], ["base signup disabled"]],
-  "global/all": [["base sale signup disabled"], ["base sale signup disabled"]],
-  "global/common": [
+  "global/off": [
     ["base disabled", "sale"],
     ["base disabled", "signup"],
   ],
+  "local/off": [
+    ["base disabled", "localSale"],
+    ["base disabled", "localSignup"],
+  ],
+  "mixed/off": [
+    ["base disabled", "localSale"],
+    ["base disabled", "signup"],
+  ],
+  "reversed/off": [["localSale localSignup"], ["localSale localSignup"]],
   "global/on": [
     ["base", "sale", "disabled"],
     ["base", "signup", "disabled"],
-  ],
-  "global/strict": [
-    ["base", "sale", "disabled"],
-    ["base", "signup", "disabled"],
-  ],
-  "local/off": [["base localSale disabled"], ["base localSignup disabled"]],
-  "local/common": [
-    ["base disabled", "localSale"],
-    ["base disabled", "localSignup"],
   ],
   "local/on": [
     ["base localSale localSignup disabled"],
     ["base localSale localSignup disabled"],
   ],
-  "local/strict": [
-    ["base localSale localSignup disabled"],
-    ["base localSale localSignup disabled"],
-  ],
-  "mixed/off": [["base localSale disabled"], ["base signup disabled"]],
-  "mixed/common": [
-    ["base disabled", "localSale"],
-    ["base disabled", "signup"],
-  ],
   "mixed/on": [
-    ["base localSale disabled"],
-    ["base localSale disabled", "signup"],
-  ],
-  "mixed/strict": [
     ["base localSale", "disabled"],
     ["base localSale", "signup", "disabled"],
   ],
-  "reversed/off": [["localSale localSignup"], ["localSignup localSale"]],
-  "reversed/common": [["localSale localSignup"], ["localSale localSignup"]],
-  "reversed/on": [["localSale localSignup"], ["localSale localSignup"]],
-  "reversed/strict": [
+  "reversed/on": [
     ["localSale", "localSignup"],
     ["localSignup", "localSale"],
   ],
@@ -97,7 +79,7 @@ for (const run of runs) {
       name + "/" + id,
     );
     if (run.scenario === "reversed") {
-      const preservesOrder = run.mode === "off" || run.mode === "strict";
+      const preservesOrder = run.mode === "on";
       assert.deepEqual(page.classes, ["ui_sale ui_signup"]);
       assert.deepEqual(page.colors, [
         id === "b" && preservesOrder ? green : purple,
@@ -109,13 +91,13 @@ for (const run of runs) {
     const cls =
       "ui_base " + (local ? (id === "a" ? "ui_sale" : "ui_signup") : "action");
     assert.deepEqual(page.classes, [cls, cls + " ui_disabled"]);
-    // Record known failures explicitly so a change in either direction is visible.
-    const active = id === "a" && name !== "global/all" ? green : purple;
-    const disabled =
-      run.mode === "common" || (name === "mixed/on" && id === "b")
-        ? active
-        : gray;
-    assert.deepEqual(page.colors, [active, disabled], name + "/" + id);
+    const active = id === "a" ? green : purple;
+    // The shared chunk precedes the page color, overriding disabled gray only when off.
+    assert.deepEqual(
+      page.colors,
+      [active, run.mode === "on" ? gray : active],
+      name + "/" + id,
+    );
   }
 }
 console.log(

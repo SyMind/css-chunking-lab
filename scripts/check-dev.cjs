@@ -6,16 +6,15 @@ const { runs } = require("../results/rspack-results.json");
 
 // Compare dev with the production fixtures by content, since filenames differ.
 async function main() {
-  const origin = process.argv[2] || "http://127.0.0.1:8080";
+  const origins = { off: "http://127.0.0.1:8080", on: "http://127.0.0.1:8088" };
   const browser = await chromium.launch({ channel: "chrome" });
   let checked = 0;
   try {
     for (const { scenario, mode, pages } of runs) {
-      if (process.argv[3] && scenario !== process.argv[3]) continue;
       const key = scenario + "/" + mode;
       for (const [id, expected] of Object.entries(pages)) {
-        const dir = origin + "/" + key + "/";
-        const actual = await openPage(browser, dir + id + ".html");
+        const dir = origins[mode] + "/" + scenario + "/";
+        const actual = await openPage(browser, dir + "?page=" + id);
         assert.deepEqual(actual.colors, expected.colors, key + "/" + id);
         assert.deepEqual(actual.classes, expected.classes);
         assert.equal(actual.files.length, expected.files.length);
@@ -35,7 +34,7 @@ async function main() {
     await browser.close();
   }
   assert.ok(checked);
-  console.log("Verified " + checked + " direct rspack dev pages at " + origin);
+  console.log("Verified " + checked + " direct rspack dev pages");
 }
 main().catch((error) => {
   console.error(error);

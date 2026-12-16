@@ -1,11 +1,8 @@
-import { Button } from "./Button.js";
+import { base } from "./base.module.css";
 import { signup } from "./signup.module.css";
 import { disabled } from "./disabled.module.css";
 
-const main = document.querySelector("main");
-main.innerHTML = "<h1>B · 活动报名</h1>";
-main.append(
-  Button("立即报名", signup),
-  " ",
-  Button("名额已满", signup + " " + disabled, true),
-);
+document.querySelector("main").innerHTML = `
+  <button class="${base} ${signup}">立即报名</button>
+  <button class="${base} ${signup} ${disabled}" disabled>名额已满</button>
+`;

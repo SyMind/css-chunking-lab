@@ -78,7 +78,7 @@ function draw(id, scenario, mode, tip) {
   const section = document.getElementById(id);
   const reverse = mode === "reverse";
   const run = observed.find(
-    (r) => r.scenario === scenario && r.mode === (reverse ? "common" : mode),
+    (r) => r.scenario === scenario && r.mode === (reverse ? "off" : mode),
   );
   const twins = section.querySelector(".twins");
   twins.replaceChildren();
@@ -109,8 +109,7 @@ function draw(id, scenario, mode, tip) {
   if (!reverse) {
     for (const id of ["a", "b"]) {
       const link = make("a", "open-demo", "打开 " + id.toUpperCase() + " ↗");
-      link.href =
-        "http://127.0.0.1:8080/" + scenario + "/" + mode + "/" + id + ".html";
+      link.href = `http://127.0.0.1:${mode === "on" ? 8088 : 8080}/${scenario}/?page=${id}`;
       link.target = "_blank";
       link.rel = "noopener";
       detail.append("　", link);
@@ -118,9 +117,7 @@ function draw(id, scenario, mode, tip) {
   }
 }
 const tips = {
-  off: "各页一份完整样式。显示正确，基础和禁用态各输出两次。",
-  all: "两个页面都加载了两条 .action，A 的可用按钮被后面的报名紫覆盖。",
-  common: "页面配色排在公共包之后，两个禁用按钮都失去了灰色。",
+  off: "页面配色排在公共包之后，两个禁用按钮都失去了灰色。",
   reverse: "禁用态恢复了，可用按钮又被基础蓝覆盖。",
   on: "共享基础和禁用态，中间只加载各自的配色。两个页面都正确。",
 };
@@ -134,9 +131,9 @@ function options(attribute, initial, select) {
     };
   document.querySelector("[data-" + attribute + "=" + initial + "]").click();
 }
-options("order", "common", (mode) => draw("split", "global", mode, tips[mode]));
+options("order", "off", (mode) => draw("split", "global", mode, tips[mode]));
 let scenario = "mixed",
-  mode = "on";
+  mode = "off";
 function update() {
   let tip = tips.off;
   if (mode !== "off") {
@@ -145,9 +142,7 @@ function update() {
       tip = "两页共用一份 CSS。局部类名不同，额外加载的另一种配色不会匹配。";
     if (scenario === "mixed")
       tip =
-        mode === "strict"
-          ? "B 仍然加载了特卖绿，但禁用灰独立成文件，重新排在报名紫之后。"
-          : "B 的按钮没有 ui_sale。覆盖禁用灰的是最后那份报名紫。";
+        "项目 03 开启 strict。B 仍然加载了特卖绿，但禁用灰独立成文件，排在报名紫之后。";
   }
   draw("scope", scenario, mode, tip);
 }

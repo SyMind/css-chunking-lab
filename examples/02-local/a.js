@@ -1,11 +1,8 @@
-import { Button } from "./Button.js";
+import { base } from "./base.module.css";
 import { sale } from "./sale.module.css";
 import { disabled } from "./disabled.module.css";
 
-const main = document.querySelector("main");
-main.innerHTML = "<h1>A · 限时特卖</h1>";
-main.append(
-  Button("立即购买", sale),
-  " ",
-  Button("已售罄", sale + " " + disabled, true),
-);
+document.querySelector("main").innerHTML = `
+  <button class="${base} ${sale}">立即购买</button>
+  <button class="${base} ${sale} ${disabled}" disabled>已售罄</button>
+`;

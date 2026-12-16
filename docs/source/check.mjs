@@ -49,18 +49,11 @@ try {
           ? []
           : ["a", "b"].map(
               (id) =>
-                "http://127.0.0.1:8080/" +
-                scenario +
-                "/" +
-                mode +
-                "/" +
-                id +
-                ".html",
+                `http://127.0.0.1:${mode === "on" ? 8088 : 8080}/${scenario}/?page=${id}`,
             ),
       );
       const run = runs.find(
-        (r) =>
-          r.scenario === scenario && r.mode === (reverse ? "common" : mode),
+        (r) => r.scenario === scenario && r.mode === (reverse ? "off" : mode),
       );
       for (const [i, id] of ["a", "b"].entries()) {
         const expected = run.pages[id];
@@ -81,21 +74,17 @@ try {
             ? ["rgb(30, 64, 175)", "rgb(100, 116, 139)"]
             : expected.colors,
         );
-        const wrong =
-          reverse ||
-          mode === "common" ||
-          (mode === "all" && id === "a") ||
-          (scenario === "mixed" && mode === "on" && id === "b");
+        const wrong = reverse || mode === "off";
         assert.equal(await panel.locator(".wrong").count(), Number(wrong));
       }
     }
-    for (const mode of ["off", "all", "common", "reverse", "on"]) {
+    for (const mode of ["off", "reverse", "on"]) {
       await p.click("[data-order=" + mode + "]");
       await checkPair("split", "global", mode);
     }
     for (const scenario of ["global", "mixed", "local"]) {
       await p.click("[data-scope=" + scenario + "]");
-      for (const mode of ["off", "on", "strict"]) {
+      for (const mode of ["off", "on"]) {
         await p.click("[data-mode=" + mode + "]");
         await checkPair("scope", scenario, mode);
       }
