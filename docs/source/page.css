@@ -100,10 +100,6 @@ h1 {
   letter-spacing: -1.2px;
   margin: 18px 0 32px;
 }
-h1 + p {
-  font-size: 1.16em;
-  font-weight: 500;
-}
 h2 {
   font-size: 1.6em;
   line-height: 1.45;

@@ -101,10 +101,6 @@ h1 {
   letter-spacing: -1.2px;
   margin: 18px 0 32px;
 }
-h1 + p {
-  font-size: 1.16em;
-  font-weight: 500;
-}
 h2 {
   font-size: 1.6em;
   line-height: 1.45;
@@ -489,10 +485,9 @@ h4 {
   font-weight: 600;
 }
 </style></head>
-<body id="top"><header><a href="#top"><b>Rspack</b>　/　CssChunkingPlugin 设计</a><a href="http://127.0.0.1:8080/global/a.html" target="_blank" rel="noopener"><b>打开 rspack dev ↗</b></a></header>
+<body id="top"><header><a href="#top"><b>Rspack</b>　/　CssChunkingPlugin 设计</a><a href="http://127.0.0.1:8080/global/?page=a" target="_blank" rel="noopener"><b>打开 rspack dev ↗</b></a></header>
 <main><aside><nav aria-label="目录"><p>本文目录</p><a href="#s1"><span>01</span>禁用按钮为什么变绿</a><a href="#s2"><span>02</span>JS 如何控制执行顺序</a><a href="#s3"><span>03</span>从导入顺序推导分组</a><a href="#s4"><span>04</span>分包能解决到哪一步</a><a href="#code"><span>↳</span>实验与源码</a></nav></aside>
 <article><div class="intro">CSS CHUNKING　 /　 01</div><h1>为什么 CSS 需要<br>单独的分包算法？</h1>
-<p>特卖页上，「立即购买」是绿色，「已售罄」是灰色。为了让两个页面复用按钮样式，我们把共享的 CSS 抽到了一个公共包。刷新特卖页，两个按钮都变绿了。</p>
 <h2 id="s1"><small>01</small>从一个变绿的禁用按钮看分包产物</h2>
 <p>安装依赖后，在仓库根目录的两个终端分别运行以下命令。同一份页面代码、同一份 SplitChunks 配置，只用环境变量开关插件。第二个端口方便两页并排对照。</p>
 <pre><code class="language-sh"># 终端 1
