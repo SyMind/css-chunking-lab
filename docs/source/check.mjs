@@ -2,18 +2,10 @@ import { chromium } from "playwright-core";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 const browser = await chromium.launch({ channel: "chrome" });
-const next = JSON.parse(fs.readFileSync("results/next-results.json")).runs;
-const rs = JSON.parse(fs.readFileSync("results/rspack-results.json")).runs;
-for (const run of next) {
-  assert.deepEqual(
-    run.network.map((x) => x[1]),
-    ["document", "fetch", "fetch"],
-  );
-  if (run.mode === "strict")
-    assert.deepEqual(
-      run.steps,
-      next.find((x) => x.mode === "default" && x.seq === run.seq).steps,
-    );
+const { runs } = JSON.parse(fs.readFileSync("results/rspack-results.json"));
+function expected(mode, path) {
+  const run = runs.find((r) => r.mode === mode);
+  return run.traces.find((t) => t.seq.startsWith(path)).steps[path.length - 1];
 }
 try {
   for (const width of [1280, 390, 320]) {
@@ -33,29 +25,38 @@ try {
     console.log(status, errors);
     assert.equal(status.width, width);
     assert(status.targets && status.headings === 5);
-    const prices = (id) =>
-      p
-        .locator("#" + id + " .price")
+    async function checkPanel(id, step) {
+      const panel = p.locator("#" + id);
+      const files = await panel.locator(".filename").allTextContents();
+      const colors = await panel
+        .locator(".price")
         .evaluateAll((arr) => arr.map((el) => getComputedStyle(el).color));
-    for (const order of ["first", "last", "apart"]) {
+      assert.deepEqual(files, step.files);
+      assert.deepEqual(colors, step.colors);
+    }
+    for (const order of ["off", "common", "reverse", "on"]) {
       await p.click("[data-order=" + order + "]");
-      const expected =
-        order === "last"
-          ? ["rgb(255, 0, 0)", "rgb(0, 0, 255)"]
-          : rs.find((x) => x.mode === (order === "apart" ? "strict" : "common"))
-              .steps[0].colors;
-      assert.deepEqual(await prices("split"), expected);
+      if (order === "reverse") {
+        await checkPanel("split", {
+          files: [...expected("common", "a").files].reverse(),
+          colors: ["rgb(255, 0, 0)", "rgb(0, 0, 255)"],
+        });
+      } else {
+        await checkPanel("split", expected(order, "a"));
+      }
     }
-    for (const seq of ["a", "b", "ab", "aba", "ba", "bab", "ab"]) {
-      await p.click("[data-seq=" + seq + "]");
-      for (const id of ["off", "strict"])
-        assert.deepEqual(
-          await prices(id),
-          next.find((x) => x.mode === id && x.seq.startsWith(seq)).steps[
-            seq.length - 1
-          ].colors,
-        );
+    for (const mode of ["on", "strict", "common"]) {
+      await p.click("[data-mode=" + mode + "]");
+      for (const seq of ["a", "ab", "aba", "b", "ba", "bab"]) {
+        await p.click("[data-seq=" + seq + "]");
+        await checkPanel("off", expected("off", seq));
+        await checkPanel("comparison", expected(mode, seq));
+      }
     }
+    assert.equal(
+      await p.evaluate(() => document.documentElement.scrollWidth),
+      width,
+    );
     assert.deepEqual(errors, []);
     await p.close();
   }

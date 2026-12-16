@@ -3,10 +3,10 @@ import fs from "node:fs";
 const read = (f) => fs.readFileSync(new URL(f, import.meta.url), "utf8");
 const md = read("../part-01.md");
 const nav = [
-  "App Router 的两个页面",
-  "去重解决了什么",
+  "两个动态入口",
+  "只切换一个插件",
   "抽公共包的限制",
-  "导航后为什么排错",
+  "切页后为什么排错",
   "怎样验收分包结果",
 ];
 let idx = 0;
@@ -41,6 +41,6 @@ const out = `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta
 <body id="top"><header><a href="#top"><b>Rspack</b>　/　CssChunkingPlugin 设计</a><span>第一篇　·　问题与约束</span></header>
 <main><aside><nav aria-label="目录"><p>本文目录</p>${toc}<a href="#code"><span>↳</span>实验与源码</a></nav></aside>
 <article><div class="intro">CSS CHUNKING　 /　 01</div><h1>为什么 CSS 需要<br>单独的分包算法？</h1>${body}<footer><a href="#top">↑　回到开头</a></footer></article></main>
-<script>const observed = ${JSON.stringify(JSON.parse(read("../../results/next-results.json")).runs)};
+<script>const observed = ${JSON.stringify(JSON.parse(read("../../results/rspack-results.json")).runs)};
 ${read("demo.js")}</script></body></html>`;
 fs.writeFileSync(new URL("../index.html", import.meta.url), out);

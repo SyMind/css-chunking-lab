@@ -1,113 +1,447 @@
 {
   "rspack": "2.3.7",
+  "chrome": "159.0.8154.59",
   "runs": [
     {
-      "mode": "default",
-      "steps": [
+      "mode": "off",
+      "bytes": 147,
+      "assets": {
+        "a.css": {
+          "bytes": 72,
+          "selectors": [
+            ".price",
+            ".sale",
+            ".vip"
+          ]
+        },
+        "b.css": {
+          "bytes": 75,
+          "selectors": [
+            ".price",
+            ".member",
+            ".vip"
+          ]
+        }
+      },
+      "traces": [
         {
-          "k": "a",
-          "css": [
-            ".price { color: red; }\n\n.sale { color: green; }\n\n.vip { color: blue; }"
-          ],
-          "files": [
-            "./a.css"
-          ],
-          "colors": [
-            "rgb(0, 128, 0)",
-            "rgb(0, 0, 255)"
+          "seq": "aba",
+          "steps": [
+            {
+              "route": "a",
+              "files": [
+                "a.css"
+              ],
+              "colors": [
+                "rgb(0, 128, 0)",
+                "rgb(0, 0, 255)"
+              ]
+            },
+            {
+              "route": "b",
+              "files": [
+                "a.css",
+                "b.css"
+              ],
+              "colors": [
+                "rgb(255, 165, 0)",
+                "rgb(0, 0, 255)"
+              ]
+            },
+            {
+              "route": "a",
+              "files": [
+                "a.css",
+                "b.css"
+              ],
+              "colors": [
+                "rgb(255, 0, 0)",
+                "rgb(0, 0, 255)"
+              ]
+            }
           ]
         },
         {
-          "k": "b",
-          "css": [
-            ".price { color: red; }\n\n.member { color: orange; }\n\n.vip { color: blue; }"
-          ],
-          "files": [
-            "./b.css"
-          ],
-          "colors": [
-            "rgb(255, 165, 0)",
-            "rgb(0, 0, 255)"
+          "seq": "bab",
+          "steps": [
+            {
+              "route": "b",
+              "files": [
+                "b.css"
+              ],
+              "colors": [
+                "rgb(255, 165, 0)",
+                "rgb(0, 0, 255)"
+              ]
+            },
+            {
+              "route": "a",
+              "files": [
+                "b.css",
+                "a.css"
+              ],
+              "colors": [
+                "rgb(0, 128, 0)",
+                "rgb(0, 0, 255)"
+              ]
+            },
+            {
+              "route": "b",
+              "files": [
+                "b.css",
+                "a.css"
+              ],
+              "colors": [
+                "rgb(255, 0, 0)",
+                "rgb(0, 0, 255)"
+              ]
+            }
           ]
         }
-      ],
-      "warnings": false
+      ]
     },
     {
-      "mode": "common",
-      "steps": [
+      "mode": "on",
+      "bytes": 100,
+      "assets": {
+        "216.css": {
+          "bytes": 25,
+          "selectors": [
+            ".sale"
+          ]
+        },
+        "254.css": {
+          "bytes": 24,
+          "selectors": [
+            ".price"
+          ]
+        },
+        "52.css": {
+          "bytes": 23,
+          "selectors": [
+            ".vip"
+          ]
+        },
+        "873.css": {
+          "bytes": 28,
+          "selectors": [
+            ".member"
+          ]
+        }
+      },
+      "traces": [
         {
-          "k": "a",
-          "css": [
-            ".price { color: red; }\n\n.vip { color: blue; }",
-            ".sale { color: green; }"
-          ],
-          "files": [
-            "./common.css",
-            "./a.css"
-          ],
-          "colors": [
-            "rgb(0, 128, 0)",
-            "rgb(0, 128, 0)"
+          "seq": "aba",
+          "steps": [
+            {
+              "route": "a",
+              "files": [
+                "254.css",
+                "216.css",
+                "52.css"
+              ],
+              "colors": [
+                "rgb(0, 128, 0)",
+                "rgb(0, 0, 255)"
+              ]
+            },
+            {
+              "route": "b",
+              "files": [
+                "254.css",
+                "216.css",
+                "52.css",
+                "873.css"
+              ],
+              "colors": [
+                "rgb(255, 165, 0)",
+                "rgb(255, 165, 0)"
+              ]
+            },
+            {
+              "route": "a",
+              "files": [
+                "254.css",
+                "216.css",
+                "52.css",
+                "873.css"
+              ],
+              "colors": [
+                "rgb(0, 128, 0)",
+                "rgb(0, 0, 255)"
+              ]
+            }
           ]
         },
         {
-          "k": "b",
-          "css": [
-            ".price { color: red; }\n\n.vip { color: blue; }",
-            ".member { color: orange; }"
-          ],
-          "files": [
-            "./common.css",
-            "./b.css"
-          ],
-          "colors": [
-            "rgb(255, 165, 0)",
-            "rgb(255, 165, 0)"
+          "seq": "bab",
+          "steps": [
+            {
+              "route": "b",
+              "files": [
+                "254.css",
+                "873.css",
+                "52.css"
+              ],
+              "colors": [
+                "rgb(255, 165, 0)",
+                "rgb(0, 0, 255)"
+              ]
+            },
+            {
+              "route": "a",
+              "files": [
+                "254.css",
+                "873.css",
+                "52.css",
+                "216.css"
+              ],
+              "colors": [
+                "rgb(0, 128, 0)",
+                "rgb(0, 128, 0)"
+              ]
+            },
+            {
+              "route": "b",
+              "files": [
+                "254.css",
+                "873.css",
+                "52.css",
+                "216.css"
+              ],
+              "colors": [
+                "rgb(255, 165, 0)",
+                "rgb(0, 0, 255)"
+              ]
+            }
           ]
         }
-      ],
-      "warnings": false
+      ]
     },
     {
       "mode": "strict",
-      "steps": [
+      "bytes": 100,
+      "assets": {
+        "216.css": {
+          "bytes": 25,
+          "selectors": [
+            ".sale"
+          ]
+        },
+        "254.css": {
+          "bytes": 24,
+          "selectors": [
+            ".price"
+          ]
+        },
+        "52.css": {
+          "bytes": 23,
+          "selectors": [
+            ".vip"
+          ]
+        },
+        "873.css": {
+          "bytes": 28,
+          "selectors": [
+            ".member"
+          ]
+        }
+      },
+      "traces": [
         {
-          "k": "a",
-          "css": [
-            ".price { color: red; }",
-            ".sale { color: green; }",
-            ".vip { color: blue; }"
-          ],
-          "files": [
-            "./93.css",
-            "./975.css",
-            "./909.css"
-          ],
-          "colors": [
-            "rgb(0, 128, 0)",
-            "rgb(0, 0, 255)"
+          "seq": "aba",
+          "steps": [
+            {
+              "route": "a",
+              "files": [
+                "254.css",
+                "216.css",
+                "52.css"
+              ],
+              "colors": [
+                "rgb(0, 128, 0)",
+                "rgb(0, 0, 255)"
+              ]
+            },
+            {
+              "route": "b",
+              "files": [
+                "254.css",
+                "216.css",
+                "52.css",
+                "873.css"
+              ],
+              "colors": [
+                "rgb(255, 165, 0)",
+                "rgb(255, 165, 0)"
+              ]
+            },
+            {
+              "route": "a",
+              "files": [
+                "254.css",
+                "216.css",
+                "52.css",
+                "873.css"
+              ],
+              "colors": [
+                "rgb(0, 128, 0)",
+                "rgb(0, 0, 255)"
+              ]
+            }
           ]
         },
         {
-          "k": "b",
-          "css": [
-            ".price { color: red; }",
-            ".member { color: orange; }",
-            ".vip { color: blue; }"
-          ],
-          "files": [
-            "./93.css",
-            "./473.css",
-            "./909.css"
-          ],
-          "colors": [
-            "rgb(255, 165, 0)",
-            "rgb(0, 0, 255)"
+          "seq": "bab",
+          "steps": [
+            {
+              "route": "b",
+              "files": [
+                "254.css",
+                "873.css",
+                "52.css"
+              ],
+              "colors": [
+                "rgb(255, 165, 0)",
+                "rgb(0, 0, 255)"
+              ]
+            },
+            {
+              "route": "a",
+              "files": [
+                "254.css",
+                "873.css",
+                "52.css",
+                "216.css"
+              ],
+              "colors": [
+                "rgb(0, 128, 0)",
+                "rgb(0, 128, 0)"
+              ]
+            },
+            {
+              "route": "b",
+              "files": [
+                "254.css",
+                "873.css",
+                "52.css",
+                "216.css"
+              ],
+              "colors": [
+                "rgb(255, 165, 0)",
+                "rgb(0, 0, 255)"
+              ]
+            }
           ]
         }
-      ],
-      "warnings": false
+      ]
+    },
+    {
+      "mode": "common",
+      "bytes": 100,
+      "assets": {
+        "a.css": {
+          "bytes": 25,
+          "selectors": [
+            ".sale"
+          ]
+        },
+        "b.css": {
+          "bytes": 28,
+          "selectors": [
+            ".member"
+          ]
+        },
+        "common.css": {
+          "bytes": 47,
+          "selectors": [
+            ".price",
+            ".vip"
+          ]
+        }
+      },
+      "traces": [
+        {
+          "seq": "aba",
+          "steps": [
+            {
+              "route": "a",
+              "files": [
+                "common.css",
+                "a.css"
+              ],
+              "colors": [
+                "rgb(0, 128, 0)",
+                "rgb(0, 128, 0)"
+              ]
+            },
+            {
+              "route": "b",
+              "files": [
+                "common.css",
+                "a.css",
+                "b.css"
+              ],
+              "colors": [
+                "rgb(255, 165, 0)",
+                "rgb(255, 165, 0)"
+              ]
+            },
+            {
+              "route": "a",
+              "files": [
+                "common.css",
+                "a.css",
+                "b.css"
+              ],
+              "colors": [
+                "rgb(0, 128, 0)",
+                "rgb(0, 128, 0)"
+              ]
+            }
+          ]
+        },
+        {
+          "seq": "bab",
+          "steps": [
+            {
+              "route": "b",
+              "files": [
+                "common.css",
+                "b.css"
+              ],
+              "colors": [
+                "rgb(255, 165, 0)",
+                "rgb(255, 165, 0)"
+              ]
+            },
+            {
+              "route": "a",
+              "files": [
+                "common.css",
+                "b.css",
+                "a.css"
+              ],
+              "colors": [
+                "rgb(0, 128, 0)",
+                "rgb(0, 128, 0)"
+              ]
+            },
+            {
+              "route": "b",
+              "files": [
+                "common.css",
+                "b.css",
+                "a.css"
+              ],
+              "colors": [
+                "rgb(255, 165, 0)",
+                "rgb(255, 165, 0)"
+              ]
+            }
+          ]
+        }
+      ]
     }
   ]
 }

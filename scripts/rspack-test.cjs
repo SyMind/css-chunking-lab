@@ -1,126 +1,110 @@
-const { rspack } = require("@rspack/core");
-const fs = require("node:fs"),
-  path = require("node:path"),
-  { chromium } = require("playwright-core");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
 const { pathToFileURL } = require("node:url");
-const routes = ["a", "b"];
-const cls = { a: "sale", b: "member" };
-const commonCSS = {
-  test: /\.css$/,
-  chunks: "all",
-  name: "common",
-  minChunks: 2,
-  enforce: true,
-};
-(async () => {
+const { chromium } = require("playwright-core");
+const { rspack } = require("@rspack/core");
+const configs = require("../examples/rspack/rspack.config.cjs");
+
+function build(config) {
+  return new Promise((resolve, reject) => {
+    rspack(config, (err, stats) => {
+      if (err) return reject(err);
+      if (stats.hasErrors())
+        return reject(Error(stats.toString({ all: false, errors: true })));
+      resolve(stats.toJson({ all: false, assets: true, warnings: true }));
+    });
+  });
+}
+
+async function navigate(browser, dir, seq, assets) {
+  const page = await browser.newPage();
+  const errors = [];
+  page.on("pageerror", (err) => errors.push(err.message));
+  page.setDefaultTimeout(8000);
+  try {
+    await page.goto(
+      pathToFileURL(path.join(dir, "index.html")).href + "#" + seq[0],
+    );
+    const steps = [];
+    for (const [index, route] of [...seq].entries()) {
+      if (index) await page.click('button[value="' + route + '"]');
+      await page.waitForSelector('main[data-page="' + route + '"]');
+      const data = await page.evaluate(() => ({
+        route: document.querySelector("main").dataset.page,
+        files: Array.from(
+          document.querySelectorAll('link[rel="stylesheet"]'),
+          (link) => link.href.split("/").pop(),
+        ),
+        colors: Array.from(
+          document.querySelectorAll("main p"),
+          (el) => getComputedStyle(el).color,
+        ),
+      }));
+      for (const file of data.files) assert.ok(assets[file], file);
+      steps.push(data);
+    }
+    assert.deepEqual(errors, []);
+    return { seq, steps };
+  } finally {
+    await page.close();
+  }
+}
+
+async function main() {
+  const browser = await chromium.launch({ channel: "chrome" });
   const report = {
     rspack: require("@rspack/core/package.json").version,
+    chrome: browser.version(),
     runs: [],
   };
-  const browser = await chromium.launch({ channel: "chrome" });
   try {
-    // Extract the same side-effect CSS imports as the App Router pages.
-    const entry = {};
-    fs.mkdirSync("out/entries", { recursive: true });
-    for (const k of routes) {
-      const page = "examples/prices/app/" + k + "/page.js";
-      const source = fs.readFileSync(page, "utf8");
-      const imports = [...source.matchAll(/^import\s+['"]([^'"]+\.css)['"]/gm)];
-      if (imports.length !== 3)
-        throw Error("Expected three CSS imports in " + page);
-      entry[k] = "./out/entries/" + k + ".js";
-      fs.writeFileSync(
-        entry[k],
-        imports
-          .map(
-            ([, name]) =>
-              "import " +
-              JSON.stringify("../../examples/prices/app/" + k + "/" + name),
-          )
-          .join("\n"),
-      );
-    }
-    for (const mode of ["default", "common", "strict"]) {
-      const out = path.resolve("out", "rs-" + mode);
-      const compiler = rspack({
-        mode: "production",
-        entry,
-        output: { publicPath: "./", path: out },
-        optimization: {
-          minimize: false,
-          ...(mode === "default"
-            ? {}
-            : {
-                splitChunks:
-                  mode === "common"
-                    ? {
-                        cacheGroups: {
-                          default: false,
-                          defaultVendors: false,
-                          commonCSS,
-                        },
-                      }
-                    : false,
-              }),
-        },
-        module: { rules: [{ test: /\.css$/, type: "css" }] },
-        plugins: [
-          ...(mode === "strict"
-            ? [new rspack.experiments.CssChunkingPlugin({ strict: true })]
-            : []),
-          ...routes.map(
-            (k) =>
-              new rspack.HtmlRspackPlugin({
-                filename: k + ".html",
-                chunks: [k],
-                templateContent:
-                  '<!doctype html><html><head></head><body><p class="price ' +
-                  cls[k] +
-                  '">99</p><p class="price ' +
-                  cls[k] +
-                  ' vip">79</p></body></html>',
-              }),
-          ),
-        ],
-      });
-      const stats = await new Promise((resolve, reject) =>
-        compiler.run((e, r) => (e ? reject(e) : resolve(r))),
-      );
-      await new Promise((res, rej) =>
-        compiler.close((e) => (e ? rej(e) : res())),
-      );
-      if (stats.hasErrors())
-        throw Error(stats.toString({ all: false, errors: true }));
-      const run = { mode, steps: [], warnings: stats.hasWarnings() };
-      for (const k of routes) {
-        const p = await browser.newPage();
-        await p.goto(pathToFileURL(path.join(out, k + ".html")).href);
-        const { files, colors } = await p.evaluate(() => ({
-          files: Array.from(
-            document.querySelectorAll("link[rel=stylesheet]"),
-            (l) => l.getAttribute("href"),
-          ),
-          colors: [...document.querySelectorAll("p")].map(
-            (el) => getComputedStyle(el).color,
-          ),
-        }));
-        const css = files.map((f) =>
-          fs.readFileSync(path.join(out, f), "utf8").trim(),
+    for (const config of configs) {
+      const stats = await build(config);
+      const mode = config.name,
+        dir = config.output.path;
+      const assets = {};
+      for (const name of stats.assets
+        .map((a) => a.name)
+        .filter((name) => name.endsWith(".css"))
+        .sort()) {
+        const css = fs.readFileSync(path.join(dir, name), "utf8");
+        const selectors = Array.from(
+          css.matchAll(/(\.\w+)\s*\{/g),
+          (m) => m[1],
         );
-        console.log(mode, k, colors, files, css);
-        run.steps.push({ k, css, files, colors });
-        await p.close();
+        assets[name] = { bytes: Buffer.byteLength(css), selectors };
       }
-      report.runs.push(run);
+      const traces = [];
+      for (const seq of ["aba", "bab"])
+        traces.push(await navigate(browser, dir, seq, assets));
+      const bytes = Object.values(assets).reduce(
+        (total, a) => total + a.bytes,
+        0,
+      );
+      console.log(
+        mode,
+        bytes + " B",
+        assets,
+        traces[0].steps.map((s) => s.colors),
+      );
+      report.runs.push({ mode, bytes, assets, traces });
     }
   } finally {
     await browser.close();
+  }
+  for (const { mode, assets } of report.runs) {
+    const snapshot = path.join("results/css", mode);
+    fs.mkdirSync(snapshot, { recursive: true });
+    for (const file of Object.keys(assets))
+      fs.copyFileSync(path.join("out", mode, file), path.join(snapshot, file));
   }
   fs.writeFileSync(
     "results/rspack-results.json",
     JSON.stringify(report, null, 2) + "\n",
   );
-})().catch((e) => {
-  console.error(e);
+}
+main().catch((err) => {
+  console.error(err);
   process.exitCode = 1;
 });

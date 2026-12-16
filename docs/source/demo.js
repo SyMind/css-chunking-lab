@@ -29,15 +29,17 @@ function render(id, title, files, page) {
   if (title) el.append(make("h4", "", title));
   const seq = make("div", "seq", "");
   el.append(seq);
-  files.forEach((group, index) => {
+  files.forEach(({ name, selectors: group }, index) => {
     const st = document.createElement("style");
     st.textContent = group
       .map((c) => "#" + id + " " + c + "{color:" + colors[c] + "}")
       .join("");
     el.append(st);
     const file = make("span", "file", "");
+    const tokens = make("span", "tokens", "");
+    file.append(make("span", "filename", name), tokens);
     for (const c of group)
-      file.append(make("span", "token " + labels[c] + "-token", labels[c]));
+      tokens.append(make("span", "token " + labels[c] + "-token", labels[c]));
     if (index) seq.append(make("span", "arr", "→"));
     seq.append(file);
   });
@@ -68,59 +70,78 @@ function mark(buttons, chosen) {
   for (const b of document.querySelectorAll(buttons))
     b.setAttribute("aria-pressed", String(chosen === b));
 }
-const arrangements = {
-  first: [
-    [[".price", ".vip"], [".sale"]],
-    "贵宾价也带有 sale 类，最后的绿色覆盖了主题蓝。",
-  ],
-  last: [
-    [[".sale"], [".price", ".vip"]],
-    "普通价没有 vip 类，最后命中的是基础红。",
-  ],
-  apart: [
-    [[".price"], [".sale"], [".vip"]],
-    "现在 sale 能插进 base 和 theme 之间。两行价格都正确。",
-  ],
+function sample(mode, path) {
+  const run = observed.find((r) => r.mode === mode);
+  const step = run.traces.find((t) => t.seq.startsWith(path)).steps[
+    path.length - 1
+  ];
+  const files = step.files.map((name) => ({ name, ...run.assets[name] }));
+  return { files, expected: step.colors };
+}
+const tips = {
+  off: "一份 a.css 就能排好顺序。切到 B 时，b.css 还会带来另一份基础和主题。",
+  common: "common.css 里的主题被后面的促销绿覆盖，贵宾价也变绿了。",
+  reverse: "把 common.css 移到后面，基础红又覆盖了促销绿。",
+  on: "拆开基础和主题，促销绿才能插到中间。两行价格都正确。",
 };
-for (const button of document.querySelectorAll("[data-order]"))
-  button.onclick = () => {
-    mark("[data-order]", button);
-    const [files, tip] = arrangements[button.dataset.order];
+for (const b of document.querySelectorAll("[data-order]")) {
+  b.onclick = () => {
+    mark("[data-order]", b);
+    const mode = b.dataset.order;
+    const { files } = sample(mode === "reverse" ? "common" : mode, "a");
+    if (mode === "reverse") files.reverse();
     render("split", "", files, "a");
-    byId("split-tip").textContent = tip;
+    byId("split-tip").textContent = tips[mode];
   };
-for (const button of document.querySelectorAll("[data-seq]"))
-  button.onclick = () => {
-    mark("[data-seq]", button);
-    const seq = button.dataset.seq,
-      page = seq.at(-1);
-    byId("current").textContent =
-      (page === "a" ? "A · 促销页　普通价应为绿" : "B · 会员页　普通价应为橙") +
-      "，贵宾价应为蓝";
-    for (const mode of ["off", "strict"]) {
-      const step = observed.find(
-        (x) => x.mode === mode && x.seq.startsWith(seq),
-      ).steps[seq.length - 1];
-      const actual = render(
-        mode,
-        mode === "off" ? "关闭 CSS Chunking" : "开启 strict",
-        step.css,
-        page,
-      );
-      if (actual.join() !== step.colors.join())
-        throw Error("本页计算颜色与实验不一致");
-    }
-    byId("nav-tip").textContent =
-      seq.length === 1
-        ? "新文档里只有当前页面需要的规则。两种分包方式都能得到预期颜色。"
-        : seq.length === 2
-          ? "开启 strict 时，" +
+}
+const titles = {
+  off: "关闭插件",
+  on: "开启插件",
+  strict: "开启 strict",
+  common: "强制抽公共包",
+};
+let path = "aba",
+  right = "on";
+function draw() {
+  const page = path.at(-1);
+  byId("current").textContent =
+    (page === "a" ? "A · 促销页　普通价应为绿" : "B · 会员页　普通价应为橙") +
+    "，贵宾价应为蓝";
+  for (const [id, mode] of [
+    ["off", "off"],
+    ["comparison", right],
+  ]) {
+    const { files, expected } = sample(mode, path);
+    const actual = render(id, titles[mode], files, page);
+    if (actual.join() !== expected.join())
+      throw Error("计算颜色与实验记录不一致");
+  }
+  byId("nav-tip").textContent =
+    right === "common"
+      ? "公共包把基础和主题放进同一份文件，因此页面专属规则总在主题后面。"
+      : path.length === 1
+        ? "两种构建在直达页面时都按原顺序应用规则。"
+        : path.length === 2
+          ? "右侧新来的 " +
             (page === "b" ? "member" : "sale") +
-            " 追加到了 theme 后面，覆盖了贵宾价的蓝色。"
-          : "关闭分包优化时，另一页的文件里有第二份 base。它在返回后仍然匹配普通价。";
+            " 排在 theme 后面，贵宾价也跟着变色。"
+          : "左侧第二份 base 覆盖了普通价。右侧的 base 只有一份。";
+}
+for (const b of document.querySelectorAll("[data-seq]"))
+  b.onclick = () => {
+    mark("[data-seq]", b);
+    path = b.dataset.seq;
+    draw();
   };
-document.querySelector("[data-order=first]").click();
-document.querySelector("[data-seq=ab]").click();
+for (const b of document.querySelectorAll("[data-mode]"))
+  b.onclick = () => {
+    mark("[data-mode]", b);
+    right = b.dataset.mode;
+    draw();
+  };
+document.querySelector("[data-order=common]").click();
+document.querySelector("[data-mode=on]").click();
+document.querySelector("[data-seq=aba]").click();
 const toc = Array.from(document.querySelectorAll("nav a"));
 function sync() {
   const start = toc
