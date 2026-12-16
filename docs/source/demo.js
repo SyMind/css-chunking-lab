@@ -16,9 +16,9 @@ const words = {
   "rgb(124, 58, 237)": "紫",
   "rgb(100, 116, 139)": "灰",
 };
-function renderPanel(run, id, reverse) {
+function renderPanel(run, id) {
   const page = run.pages[id];
-  const files = reverse ? [...page.files].reverse() : page.files;
+  const { files } = page;
   const panel = make("div", "panel");
   const isA = id === "a";
   const bytes = files.reduce((total, name) => total + run.assets[name], 0);
@@ -76,14 +76,13 @@ function renderPanel(run, id, reverse) {
 }
 function draw(id, scenario, mode, tip) {
   const section = document.getElementById(id);
-  const reverse = mode === "reverse";
   const run = observed.find(
-    (r) => r.scenario === scenario && r.mode === (reverse ? "off" : mode),
+    (r) => r.scenario === scenario && r.mode === mode,
   );
   const twins = section.querySelector(".twins");
   twins.replaceChildren();
   for (const page of ["a", "b"]) {
-    const panel = renderPanel(run, page, reverse);
+    const panel = renderPanel(run, page);
     twins.append(panel);
     const buttons = Array.from(panel.querySelectorAll(".preview"), (host) =>
       host.shadowRoot.querySelector("button"),
@@ -100,25 +99,22 @@ function draw(id, scenario, mode, tip) {
           words[rgb] + (ok ? " ✓" : " ✗ 应为" + expected),
         ),
       );
-      if (!reverse && rgb !== run.pages[page].colors[i])
+      if (rgb !== run.pages[page].colors[i])
         throw Error("颜色与记录不一致");
     });
   }
   const detail = section.querySelector(".detail");
   detail.textContent = tip;
-  if (!reverse) {
-    for (const id of ["a", "b"]) {
-      const link = make("a", "open-demo", "打开 " + id.toUpperCase() + " ↗");
-      link.href = `http://127.0.0.1:${mode === "on" ? 8088 : 8080}/${scenario}/?page=${id}`;
-      link.target = "_blank";
-      link.rel = "noopener";
-      detail.append("　", link);
-    }
+  for (const id of ["a", "b"]) {
+    const link = make("a", "open-demo", "打开 " + id.toUpperCase() + " ↗");
+    link.href = `http://127.0.0.1:${mode === "on" ? 8088 : 8080}/${scenario}/?page=${id}`;
+    link.target = "_blank";
+    link.rel = "noopener";
+    detail.append("　", link);
   }
 }
 const tips = {
   off: "页面配色排在公共包之后，两个禁用按钮都失去了灰色。",
-  reverse: "禁用态恢复了，可用按钮又被基础蓝覆盖。",
   on: "共享基础和禁用态，中间只加载各自的配色。两个页面都正确。",
 };
 function options(attribute, initial, select) {

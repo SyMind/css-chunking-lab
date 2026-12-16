@@ -39,21 +39,18 @@ try {
     assert.equal(await log.textContent(), "空");
     assert.equal(await p.locator("#run-call").isEnabled(), true);
     async function checkPair(section, scenario, mode) {
-      const reverse = mode === "reverse";
       const href = await p
         .locator("#" + section + " .open-demo")
         .evaluateAll((links) => links.map((a) => a.getAttribute("href")));
       assert.deepEqual(
         href,
-        reverse
-          ? []
-          : ["a", "b"].map(
-              (id) =>
-                `http://127.0.0.1:${mode === "on" ? 8088 : 8080}/${scenario}/?page=${id}`,
-            ),
+        ["a", "b"].map(
+          (id) =>
+            `http://127.0.0.1:${mode === "on" ? 8088 : 8080}/${scenario}/?page=${id}`,
+        ),
       );
       const run = runs.find(
-        (r) => r.scenario === scenario && r.mode === (reverse ? "off" : mode),
+        (r) => r.scenario === scenario && r.mode === mode,
       );
       for (const [i, id] of ["a", "b"].entries()) {
         const expected = run.pages[id];
@@ -64,21 +61,13 @@ try {
           .evaluateAll((arr) =>
             arr.map((el) => getComputedStyle(el).backgroundColor),
           );
-        assert.deepEqual(
-          files,
-          reverse ? [...expected.files].reverse() : expected.files,
-        );
-        assert.deepEqual(
-          colors,
-          reverse
-            ? ["rgb(30, 64, 175)", "rgb(100, 116, 139)"]
-            : expected.colors,
-        );
-        const wrong = reverse || mode === "off";
+        assert.deepEqual(files, expected.files);
+        assert.deepEqual(colors, expected.colors);
+        const wrong = mode === "off";
         assert.equal(await panel.locator(".wrong").count(), Number(wrong));
       }
     }
-    for (const mode of ["off", "reverse", "on"]) {
+    for (const mode of ["off", "on"]) {
       await p.click("[data-order=" + mode + "]");
       await checkPair("split", "global", mode);
     }

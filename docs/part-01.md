@@ -80,17 +80,11 @@ optimization: { splitChunks: { minSize: 0 } },
 
 「已售罄」同时匹配这三条规则。它原本按蓝、绿、灰的顺序取色，现在变成了蓝、灰、绿。**没有丢失任何声明，改变的只有顺序。**
 
-把两个 `<link>` 交换一下呢？禁用灰回到了最后，但基础蓝也跑到了特卖绿之后。「立即购买」又变成了蓝色。
-
-| A 的文件顺序 | 展开后的规则 | 立即购买 | 已售罄 |
-| --- | --- | --- | --- |
-| 公共包在前，实测 | 蓝 → 灰 → 绿 | 绿 ✓ | 绿 ✗ |
-| 公共包在后，手动交换 | 绿 → 蓝 → 灰 | 蓝 ✗ | 灰 ✓ |
-| 基础和禁用分开 | 蓝 → 绿 → 灰 | 绿 ✓ | 灰 ✓ |
+基础蓝和禁用灰写进了同一个文件，特卖绿就无法插在它们之间。
 
 ### 开启插件后，公共样式仍然可以复用
 
-把环境变量设为 `CSS_CHUNKING=1`，下面这行代码就会启用插件。SplitChunks 的两个选项保持不变。
+把环境变量设为 `CSS_CHUNKING=1`，下面这行代码就会启用插件。SplitChunks 配置保持不变。
 
 ```js
 plugins: process.env.CSS_CHUNKING === "1" ? [new CssChunkingPlugin()] : [],
@@ -322,4 +316,4 @@ B    signup.module.css → sale.module.css      紫 → 绿
 
 两个开发服务器运行时，执行 `npm run check:dev` 核对各页的样式表内容、顺序和按钮颜色。执行 `npm run reproduce` 可重建 4 个项目开关前后的 8 组生产产物，并用 Chrome 验证 16 个独立页面。
 
-完整源码在 `examples/`，CSS 产物在 `results/css/`，逐页实测记录在 `results/rspack-results.json`。文中的「交换公共包位置」、假设合并两页配色和 JS 模块调用过程用于解释机制，未计入 Rspack 构建结果。
+完整源码在 `examples/`，CSS 产物在 `results/css/`，逐页实测记录在 `results/rspack-results.json`。文中假设合并两页配色的例子和 JS 模块调用过程用于解释机制，未计入 Rspack 构建结果。

@@ -2,18 +2,14 @@
   <div class="kicker">实验 01　/　同一份源码，改变文件分组</div>
   <p>
     每个方框代表一份
-    CSS。先看「已售罄」和「名额已满」，切换分组，看哪一份文件排在最后。
+    CSS。切换插件开关，观察「已售罄」和「名额已满」的颜色，再看哪份文件排在最后。
   </p>
   <div class="controls" role="group" aria-label="选择分包方式">
     <button data-order="off">CSS_CHUNKING=0</button>
-    <button data-order="reverse">交换公共包位置</button>
     <button data-order="on">CSS_CHUNKING=1</button>
   </div>
   <div aria-live="polite">
     <div class="twins"></div>
     <p class="detail"></p>
   </div>
-  <small
-    >两栏各自应用构建产物。「交换公共包位置」只在演示中调换两份文件的顺序。</small
-  >
 </section>
