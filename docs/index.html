@@ -486,7 +486,7 @@ h4 {
 }
 </style></head>
 <body id="top"><header><a href="#top"><b>Rspack</b>　/　CssChunkingPlugin 设计</a><a href="http://127.0.0.1:8080/global/?page=a" target="_blank" rel="noopener"><b>打开 rspack dev ↗</b></a></header>
-<main><aside><nav aria-label="目录"><p>本文目录</p><a href="#s1"><span>01</span>禁用按钮为什么变绿</a><a href="#s2"><span>02</span>JS 和 CSS 的顺序</a><a href="#s3"><span>03</span>全局 CSS 如何分包</a><a href="#s4"><span>04</span>CSS Modules 如何减少请求</a><a href="#s5"><span>05</span>严格模式检查什么</a><a href="#s6"><span>06</span>分包能解决到哪一步</a><a href="#code"><span>↳</span>实验与源码</a></nav></aside>
+<main><aside><nav aria-label="目录"><p>本文目录</p><a href="#s1"><span>01</span>禁用按钮为什么变绿</a><a href="#s2"><span>02</span>JS 和 CSS 的顺序</a><a href="#s3"><span>03</span>全局 CSS 如何分包</a><a href="#s4"><span>04</span>CSS Modules 如何减少请求</a><a href="#s5"><span>05</span>从 strict 到 loose</a><a href="#s6"><span>06</span>分包能解决到哪一步</a><a href="#code"><span>↳</span>实验与源码</a></nav></aside>
 <article><div class="intro">CSS CHUNKING　 /　 01</div><h1>为什么 CSS 需要单独的分包算法？</h1>
 <h2 id="s1"><small>01</small>从一个变绿的禁用按钮看分包产物</h2>
 <p>安装依赖后，在仓库根目录开两个终端，各运行一条命令。</p>
@@ -693,13 +693,58 @@ B 匹配的规则   base        → signup → disabled
 </section>
 
 
-<h2 id="s5"><small>05</small>严格模式（strict）检查什么？</h2>
-<h3>只改了特卖页，为什么报名页的按钮变紫了？</h3>
-<p>假设团队逐页迁移到 CSS Modules。第一批只改了<a href="../examples/03-mixed/a.js">特卖页 A</a> 的配色。<a href="../examples/03-mixed/b.js">报名页 B</a> 仍用全局的 <code>signup.css</code>，两页共用按钮的基础样式和禁用态。</p>
-<pre><code class="language-text">A    base.css → sale.module.css → disabled.css
-B    base.css → signup.css      → disabled.css
+<h2 id="s5"><small>05</small>为什么有了 strict，还需要 loose？</h2>
+<p>一个文档站的<a href="../examples/layout/a.js">文章页</a>按页面布局导入三个组件。</p>
+<pre><code class="language-jsx">import Header from &quot;./Header&quot;
+import Sidebar from &quot;./Sidebar&quot;
+import Footer from &quot;./Footer&quot;
 </code></pre>
-<p>打开项目 03 的报名页，对比<a href="http://127.0.0.1:8088/mixed-loose/?page=b">默认模式</a>和<a href="http://127.0.0.1:8088/mixed/?page=b">严格模式</a>。两次都启用了插件，只改了 <code>strict</code>。</p>
+<p>每个组件各自导入一份全局 CSS，分别给自己的元素设置文字颜色。</p>
+<pre><code class="language-css">/* header.css  */ .header  { color: #1e40af; }
+/* sidebar.css */ .sidebar { color: #047857; }
+/* footer.css  */ .footer  { color: #64748b; }
+</code></pre>
+<p><a href="../examples/layout/b.js">关于页</a>也用到了页头和页脚，但没有侧边栏。两页各对应一个异步 chunk，里面的 CSS 顺序如下。</p>
+<pre><code class="language-text">文章页    Header → Sidebar → Footer
+关于页    Header → Footer
+</code></pre>
+<h3>strict 为什么要把页头和页脚拆开？</h3>
+<p>如果只有文章页，三个组件的样式可以按原顺序合在一起。加上关于页后，<code>Header</code> 在两页有了不同的下一项。</p>
+<ul>
+<li><strong>接上 <code>Sidebar</code></strong>，关于页会多加载一份全局样式。两种模式都拒绝。</li>
+<li><strong>接上 <code>Footer</code></strong>，关于页正好是这个顺序，但文章页会跳过 <code>Sidebar</code>。<code>strict</code> 要求在两条序列中都能紧接着往下走，因此拒绝。</li>
+</ul>
+<p>结果是三个组件各占一份 CSS。可这里的导入顺序只是组件在页面上的排列顺序，<code>.sidebar</code> 和 <code>.footer</code> 匹配不同的元素。<strong>即使把页脚样式放到侧边栏样式前面，页面也不会变。</strong></p>
+<h3>loose 怎样省下一次请求？</h3>
+<p>默认模式 <code>loose</code> 从导入顺序推断依赖。<strong>只有在每个包含 <code>Footer</code> 的原始 chunk 里，<code>Sidebar</code> 都出现在它之前，插件才会推断 <code>Footer</code> 依赖 <code>Sidebar</code>。</strong></p>
+<p>关于页有 <code>Footer</code>，却没有 <code>Sidebar</code>。于是 <code>loose</code> 假设文章页的这两份样式也可以调换顺序，让 <code>Footer</code> 提前和 <code>Header</code> 合并。</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Rspack 2.3.7 实测</th>
+<th>文章页</th>
+<th>关于页</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>strict: true</code></td>
+<td>[Header] → [Sidebar] → [Footer]</td>
+<td>[Header] → [Footer]</td>
+</tr>
+<tr>
+<td><code>strict: false</code>（默认）</td>
+<td>[Header · Footer] → [Sidebar]</td>
+<td>[Header · Footer]</td>
+</tr>
+</tbody></table></div>
+<p>打开文章页的 <a href="http://127.0.0.1:8088/layout/?page=a">strict</a> 和 <a href="http://127.0.0.1:8088/layout-loose/?page=a">loose</a> 版本，对照页底的 CSS 链接。文章页和关于页各少发一次请求，组件颜色都没变。</p>
+<p><strong>这个推断有个盲点。</strong> 页脚能单独使用，并不能证明它和侧边栏同时出现时，样式顺序就无关紧要。</p>
+<h3>同样的推断，为什么会让报名按钮变紫？</h3>
+<p><a href="../examples/03-mixed">项目 03</a> 只把特卖页的配色迁移到 CSS Modules，报名页仍用全局的 <code>signup.css</code>。两种模式都能先合并 <code>base</code> 和局部配色 <code>sale</code>。竖线左侧是已经合并的部分。</p>
+<pre><code class="language-text">特卖页 A    base → sale ┃ disabled
+报名页 B    base        ┃ signup → disabled
+</code></pre>
+<p>这次 <code>loose</code> 看到 A 使用了 <code>disabled</code>，却没有 <code>signup</code>，于是允许 <code>disabled</code> 提前。和文档站不同，报名页的「名额已满」<strong>同时匹配</strong> <code>signup.css</code> 里的 <code>.action</code> 和 <code>disabled.css</code> 里的 <code>.disabled</code>。禁用灰一旦提前，就会被报名紫覆盖。</p>
 <div class="table"><table>
 <thead>
 <tr>
@@ -709,25 +754,22 @@ B    base.css → signup.css      → disabled.css
 </tr>
 </thead>
 <tbody><tr>
-<td>默认模式</td>
-<td>[基础 · 局部特卖 · 禁用] → [报名]</td>
-<td>紫 ✗</td>
-</tr>
-<tr>
-<td>严格模式</td>
+<td><a href="http://127.0.0.1:8088/mixed/?page=b">严格模式</a></td>
 <td>[基础 · 局部特卖] → [报名] → [禁用]</td>
 <td>灰 ✓</td>
 </tr>
+<tr>
+<td><a href="http://127.0.0.1:8088/mixed-loose/?page=b">默认模式</a></td>
+<td>[基础 · 局部特卖 · 禁用] → [报名]</td>
+<td>紫 ✗</td>
+</tr>
 </tbody></table></div>
-<p>特卖绿的局部类名匹配不到报名按钮。让按钮变紫的是报名页自己的 <code>.action</code>，它排到了 <code>.disabled</code> 后面。</p>
 <section class="lab" id="mixed" aria-label="混合配色下的顺序检查">
   <div class="kicker">实验 04　/　只切换 strict</div>
-  <p>
-    两组都启用 CssChunkingPlugin。看报名页的「名额已满」和禁用灰所在的文件。
-  </p>
+  <p>两组都启用插件。切到 loose，看报名页的禁用灰移到了哪里。</p>
   <div class="controls" role="group" aria-label="项目 03 的顺序检查">
-    <button data-mixed="loose">默认模式（strict: false）</button>
-    <button data-mixed="strict">严格模式（strict: true）</button>
+    <button data-mixed="strict">strict（严格）</button>
+    <button data-mixed="loose">loose（默认）</button>
   </div>
   <div aria-live="polite">
     <div class="twins"></div>
@@ -736,17 +778,10 @@ B    base.css → signup.css      → disabled.css
 </section>
 
 
-<h3>两种模式在哪一步做出了不同选择？</h3>
-<p>两种模式都先把 <code>base</code> 和 <code>sale</code> 合在一起。沿 A 往后看，下一项是 <code>disabled</code>。能把它也放进这份共享文件吗？</p>
-<p><strong>默认模式（loose）从相对顺序推断依赖。</strong> 它会看每一处用到 <code>disabled</code> 的地方，前面是否都有 <code>signup</code>。B 有，A 没有。于是插件没把 <code>signup → disabled</code> 当作必须遵守的约束，允许禁用灰并入<a href="../results/css/mixed-loose/on/295.css">第一份文件</a>。</p>
-<p><strong>严格模式（strict）检查每条相关序列的下一项。</strong> 竖线左侧是已经合并的部分。</p>
-<pre><code class="language-text">A    base → sale ┃ disabled
-B    base        ┃ signup → disabled
-</code></pre>
-<p>在 A 里可以直接接上 <code>disabled</code>，在 B 里却会跳过 <code>signup</code>。<strong>只要会跳过中间的规则，strict 就拒绝这次合并。</strong> 于是<a href="../results/css/mixed/on/981.css">禁用灰</a>单独输出，两页都能把它放在最后。</p>
+<p>当页面依赖这样的局部顺序时，可以开启严格模式。</p>
 <pre><code class="language-js">new CssChunkingPlugin({ strict: true })
 </code></pre>
-<p>如果单独打开页面时发现默认模式改变了样式的覆盖顺序，可以尝试开启 <code>strict</code>。本例中，B 从 2 份 CSS 变成 3 份，两次都是 241 B，仍然会下载 A 的局部配色。</p>
+<p><code>strict</code> 不允许跳过 B 的 <code>signup</code>，所以<a href="../results/css/mixed/on/981.css">禁用灰</a>单独输出。B 多请求一份 CSS，两种模式下都是 241 B。</p>
 <h3>相反的顺序无法写进同一份共享文件</h3>
 <p>项目 04 去掉基础和禁用态，让同一个按钮同时使用特卖和报名两个局部类。<a href="../examples/04-reversed/a.js">A</a> 和 <a href="../examples/04-reversed/b.js">B</a> 只调换了导入顺序。</p>
 <pre><code class="language-text">A    sale.module.css   → signup.module.css    绿 → 紫
@@ -767,10 +802,10 @@ B    signup.module.css → sale.module.css      紫 → 绿
 <p>回到最初那个变绿的按钮。排查时，先看页面是否加载了不该出现的规则，再按实际 <code>&lt;link&gt;</code> 顺序找出最后生效的声明。如果只有切页才错，就把直达和切换后的样式表逐项对照。确认颜色正确后，再比较全站重复字节、单页加载量和文件数。</p>
 <hr>
 <h3 id="code">实验与源码</h3>
-<p>两个开发服务器运行时，执行 <code>npm run check:dev</code> 核对各页的样式表内容、顺序和按钮颜色。执行 <code>npm run reproduce</code> 可重建 4 个项目的 9 组生产产物，并用 Chrome 验证 18 个独立页面。项目 03 额外构建了一组默认模式的产物。</p>
+<p>两个开发服务器运行时，执行 <code>npm run check:dev</code> 核对各页的样式表内容、顺序和元素颜色。执行 <code>npm run reproduce</code> 可重建 11 组生产产物，并用 Chrome 验证 22 个独立页面。项目 03 和文档站都包含 <code>strict</code> 与 <code>loose</code> 的对照。</p>
 <p>完整源码在 <code>examples/</code>，CSS 产物在 <code>results/css/</code>，逐页实测记录在 <code>results/rspack-results.json</code>。JS 模块调用和合并两页配色是用于解释原理的假设场景，未计入 Rspack 构建结果。</p>
 <footer><a href="#top">↑　回到开头</a></footer></article></main>
-<script>const observed = [{"scenario":"global","mode":"off","bytes":235,"assets":{"16.css":40,"267.css":40,"767.css":155},"pages":{"a":{"files":["767.css","267.css"],"classes":["base action","base action disabled"],"colors":["rgb(4, 120, 87)","rgb(4, 120, 87)"]},"b":{"files":["767.css","16.css"],"classes":["base action","base action disabled"],"colors":["rgb(124, 58, 237)","rgb(124, 58, 237)"]}},"css":{"16.css":".action { background-color: #7c3aed; }\n\n","267.css":".action { background-color: #047857; }\n\n","767.css":".base {\n  background-color: #1e40af;\n  color: white;\n  border: 0;\n  border-radius: 6px;\n  padding: 10px 16px;\n}\n\n.disabled { background-color: #64748b; }\n\n"}},{"scenario":"local","mode":"off","bytes":247,"assets":{"16.css":46,"267.css":46,"767.css":155},"pages":{"a":{"files":["767.css","267.css"],"classes":["base action_Rp2fn","base action_Rp2fn disabled"],"colors":["rgb(4, 120, 87)","rgb(4, 120, 87)"]},"b":{"files":["767.css","16.css"],"classes":["base action_m94jv","base action_m94jv disabled"],"colors":["rgb(124, 58, 237)","rgb(124, 58, 237)"]}},"css":{"16.css":".action_m94jv { background-color: #7c3aed; }\n\n","267.css":".action_Rp2fn { background-color: #047857; }\n\n","767.css":".base {\n  background-color: #1e40af;\n  color: white;\n  border: 0;\n  border-radius: 6px;\n  padding: 10px 16px;\n}\n\n.disabled { background-color: #64748b; }\n\n"}},{"scenario":"mixed","mode":"off","bytes":241,"assets":{"16.css":40,"267.css":46,"767.css":155},"pages":{"a":{"files":["767.css","267.css"],"classes":["base action_ct38v","base action_ct38v disabled"],"colors":["rgb(4, 120, 87)","rgb(4, 120, 87)"]},"b":{"files":["767.css","16.css"],"classes":["base action","base action disabled"],"colors":["rgb(124, 58, 237)","rgb(124, 58, 237)"]}},"css":{"16.css":".action { background-color: #7c3aed; }\n\n","267.css":".action_ct38v { background-color: #047857; }\n\n","767.css":".base {\n  background-color: #1e40af;\n  color: white;\n  border: 0;\n  border-radius: 6px;\n  padding: 10px 16px;\n}\n\n.disabled { background-color: #64748b; }\n\n"}},{"scenario":"reversed","mode":"off","bytes":92,"assets":{"287.css":92},"pages":{"a":{"files":["287.css"],"classes":["action_GeU28 action_3FtQq"],"colors":["rgb(124, 58, 237)"]},"b":{"files":["287.css"],"classes":["action_GeU28 action_3FtQq"],"colors":["rgb(124, 58, 237)"]}},"css":{"287.css":".action_GeU28 { background-color: #047857; }\n\n.action_3FtQq { background-color: #7c3aed; }\n\n"}},{"scenario":"global","mode":"on","bytes":235,"assets":{"752.css":113,"830.css":40,"961.css":40,"981.css":42},"pages":{"a":{"files":["752.css","830.css","981.css"],"classes":["base action","base action disabled"],"colors":["rgb(4, 120, 87)","rgb(100, 116, 139)"]},"b":{"files":["752.css","961.css","981.css"],"classes":["base action","base action disabled"],"colors":["rgb(124, 58, 237)","rgb(100, 116, 139)"]}},"css":{"752.css":".base {\n  background-color: #1e40af;\n  color: white;\n  border: 0;\n  border-radius: 6px;\n  padding: 10px 16px;\n}\n\n","830.css":".action { background-color: #047857; }\n\n","961.css":".action { background-color: #7c3aed; }\n\n","981.css":".disabled { background-color: #64748b; }\n\n"}},{"scenario":"local","mode":"on","bytes":247,"assets":{"382.css":247},"pages":{"a":{"files":["382.css"],"classes":["base action_Rp2fn","base action_Rp2fn disabled"],"colors":["rgb(4, 120, 87)","rgb(100, 116, 139)"]},"b":{"files":["382.css"],"classes":["base action_m94jv","base action_m94jv disabled"],"colors":["rgb(124, 58, 237)","rgb(100, 116, 139)"]}},"css":{"382.css":".base {\n  background-color: #1e40af;\n  color: white;\n  border: 0;\n  border-radius: 6px;\n  padding: 10px 16px;\n}\n\n.action_Rp2fn { background-color: #047857; }\n\n.action_m94jv { background-color: #7c3aed; }\n\n.disabled { background-color: #64748b; }\n\n"}},{"scenario":"mixed","mode":"on","bytes":241,"assets":{"450.css":159,"961.css":40,"981.css":42},"pages":{"a":{"files":["450.css","981.css"],"classes":["base action_ct38v","base action_ct38v disabled"],"colors":["rgb(4, 120, 87)","rgb(100, 116, 139)"]},"b":{"files":["450.css","961.css","981.css"],"classes":["base action","base action disabled"],"colors":["rgb(124, 58, 237)","rgb(100, 116, 139)"]}},"css":{"450.css":".base {\n  background-color: #1e40af;\n  color: white;\n  border: 0;\n  border-radius: 6px;\n  padding: 10px 16px;\n}\n\n.action_ct38v { background-color: #047857; }\n\n","961.css":".action { background-color: #7c3aed; }\n\n","981.css":".disabled { background-color: #64748b; }\n\n"}},{"scenario":"reversed","mode":"on","bytes":92,"assets":{"45.css":46,"480.css":46},"pages":{"a":{"files":["480.css","45.css"],"classes":["action_GeU28 action_3FtQq"],"colors":["rgb(124, 58, 237)"]},"b":{"files":["45.css","480.css"],"classes":["action_GeU28 action_3FtQq"],"colors":["rgb(4, 120, 87)"]}},"css":{"45.css":".action_3FtQq { background-color: #7c3aed; }\n\n","480.css":".action_GeU28 { background-color: #047857; }\n\n"}},{"scenario":"mixed-loose","mode":"on","bytes":241,"assets":{"295.css":201,"961.css":40},"pages":{"a":{"files":["295.css"],"classes":["base action_ct38v","base action_ct38v disabled"],"colors":["rgb(4, 120, 87)","rgb(100, 116, 139)"]},"b":{"files":["295.css","961.css"],"classes":["base action","base action disabled"],"colors":["rgb(124, 58, 237)","rgb(124, 58, 237)"]}},"css":{"295.css":".base {\n  background-color: #1e40af;\n  color: white;\n  border: 0;\n  border-radius: 6px;\n  padding: 10px 16px;\n}\n\n.action_ct38v { background-color: #047857; }\n\n.disabled { background-color: #64748b; }\n\n","961.css":".action { background-color: #7c3aed; }\n\n"}}];
+<script>const observed = [{"scenario":"global","mode":"off","bytes":235,"assets":{"16.css":40,"267.css":40,"767.css":155},"pages":{"a":{"files":["767.css","267.css"],"classes":["base action","base action disabled"],"colors":["rgb(4, 120, 87)","rgb(4, 120, 87)"]},"b":{"files":["767.css","16.css"],"classes":["base action","base action disabled"],"colors":["rgb(124, 58, 237)","rgb(124, 58, 237)"]}},"css":{"16.css":".action { background-color: #7c3aed; }\n\n","267.css":".action { background-color: #047857; }\n\n","767.css":".base {\n  background-color: #1e40af;\n  color: white;\n  border: 0;\n  border-radius: 6px;\n  padding: 10px 16px;\n}\n\n.disabled { background-color: #64748b; }\n\n"}},{"scenario":"local","mode":"off","bytes":247,"assets":{"16.css":46,"267.css":46,"767.css":155},"pages":{"a":{"files":["767.css","267.css"],"classes":["base action_Rp2fn","base action_Rp2fn disabled"],"colors":["rgb(4, 120, 87)","rgb(4, 120, 87)"]},"b":{"files":["767.css","16.css"],"classes":["base action_m94jv","base action_m94jv disabled"],"colors":["rgb(124, 58, 237)","rgb(124, 58, 237)"]}},"css":{"16.css":".action_m94jv { background-color: #7c3aed; }\n\n","267.css":".action_Rp2fn { background-color: #047857; }\n\n","767.css":".base {\n  background-color: #1e40af;\n  color: white;\n  border: 0;\n  border-radius: 6px;\n  padding: 10px 16px;\n}\n\n.disabled { background-color: #64748b; }\n\n"}},{"scenario":"mixed","mode":"off","bytes":241,"assets":{"16.css":40,"267.css":46,"767.css":155},"pages":{"a":{"files":["767.css","267.css"],"classes":["base action_ct38v","base action_ct38v disabled"],"colors":["rgb(4, 120, 87)","rgb(4, 120, 87)"]},"b":{"files":["767.css","16.css"],"classes":["base action","base action disabled"],"colors":["rgb(124, 58, 237)","rgb(124, 58, 237)"]}},"css":{"16.css":".action { background-color: #7c3aed; }\n\n","267.css":".action_ct38v { background-color: #047857; }\n\n","767.css":".base {\n  background-color: #1e40af;\n  color: white;\n  border: 0;\n  border-radius: 6px;\n  padding: 10px 16px;\n}\n\n.disabled { background-color: #64748b; }\n\n"}},{"scenario":"reversed","mode":"off","bytes":92,"assets":{"287.css":92},"pages":{"a":{"files":["287.css"],"classes":["action_GeU28 action_3FtQq"],"colors":["rgb(124, 58, 237)"]},"b":{"files":["287.css"],"classes":["action_GeU28 action_3FtQq"],"colors":["rgb(124, 58, 237)"]}},"css":{"287.css":".action_GeU28 { background-color: #047857; }\n\n.action_3FtQq { background-color: #7c3aed; }\n\n"}},{"scenario":"global","mode":"on","bytes":235,"assets":{"752.css":113,"830.css":40,"961.css":40,"981.css":42},"pages":{"a":{"files":["752.css","830.css","981.css"],"classes":["base action","base action disabled"],"colors":["rgb(4, 120, 87)","rgb(100, 116, 139)"]},"b":{"files":["752.css","961.css","981.css"],"classes":["base action","base action disabled"],"colors":["rgb(124, 58, 237)","rgb(100, 116, 139)"]}},"css":{"752.css":".base {\n  background-color: #1e40af;\n  color: white;\n  border: 0;\n  border-radius: 6px;\n  padding: 10px 16px;\n}\n\n","830.css":".action { background-color: #047857; }\n\n","961.css":".action { background-color: #7c3aed; }\n\n","981.css":".disabled { background-color: #64748b; }\n\n"}},{"scenario":"local","mode":"on","bytes":247,"assets":{"382.css":247},"pages":{"a":{"files":["382.css"],"classes":["base action_Rp2fn","base action_Rp2fn disabled"],"colors":["rgb(4, 120, 87)","rgb(100, 116, 139)"]},"b":{"files":["382.css"],"classes":["base action_m94jv","base action_m94jv disabled"],"colors":["rgb(124, 58, 237)","rgb(100, 116, 139)"]}},"css":{"382.css":".base {\n  background-color: #1e40af;\n  color: white;\n  border: 0;\n  border-radius: 6px;\n  padding: 10px 16px;\n}\n\n.action_Rp2fn { background-color: #047857; }\n\n.action_m94jv { background-color: #7c3aed; }\n\n.disabled { background-color: #64748b; }\n\n"}},{"scenario":"mixed","mode":"on","bytes":241,"assets":{"450.css":159,"961.css":40,"981.css":42},"pages":{"a":{"files":["450.css","981.css"],"classes":["base action_ct38v","base action_ct38v disabled"],"colors":["rgb(4, 120, 87)","rgb(100, 116, 139)"]},"b":{"files":["450.css","961.css","981.css"],"classes":["base action","base action disabled"],"colors":["rgb(124, 58, 237)","rgb(100, 116, 139)"]}},"css":{"450.css":".base {\n  background-color: #1e40af;\n  color: white;\n  border: 0;\n  border-radius: 6px;\n  padding: 10px 16px;\n}\n\n.action_ct38v { background-color: #047857; }\n\n","961.css":".action { background-color: #7c3aed; }\n\n","981.css":".disabled { background-color: #64748b; }\n\n"}},{"scenario":"reversed","mode":"on","bytes":92,"assets":{"45.css":46,"480.css":46},"pages":{"a":{"files":["480.css","45.css"],"classes":["action_GeU28 action_3FtQq"],"colors":["rgb(124, 58, 237)"]},"b":{"files":["45.css","480.css"],"classes":["action_GeU28 action_3FtQq"],"colors":["rgb(4, 120, 87)"]}},"css":{"45.css":".action_3FtQq { background-color: #7c3aed; }\n\n","480.css":".action_GeU28 { background-color: #047857; }\n\n"}},{"scenario":"mixed-loose","mode":"on","bytes":241,"assets":{"295.css":201,"961.css":40},"pages":{"a":{"files":["295.css"],"classes":["base action_ct38v","base action_ct38v disabled"],"colors":["rgb(4, 120, 87)","rgb(100, 116, 139)"]},"b":{"files":["295.css","961.css"],"classes":["base action","base action disabled"],"colors":["rgb(124, 58, 237)","rgb(124, 58, 237)"]}},"css":{"295.css":".base {\n  background-color: #1e40af;\n  color: white;\n  border: 0;\n  border-radius: 6px;\n  padding: 10px 16px;\n}\n\n.action_ct38v { background-color: #047857; }\n\n.disabled { background-color: #64748b; }\n\n","961.css":".action { background-color: #7c3aed; }\n\n"}},{"scenario":"layout","mode":"on","bytes":88,"assets":{"40.css":29,"479.css":30,"642.css":29},"pages":{"a":{"files":["40.css","479.css","642.css"],"classes":["header","sidebar","footer"],"colors":["rgb(30, 64, 175)","rgb(4, 120, 87)","rgb(100, 116, 139)"]},"b":{"files":["40.css","642.css"],"classes":["header","footer"],"colors":["rgb(30, 64, 175)","rgb(100, 116, 139)"]}},"css":{"40.css":".header { color: #1e40af; }\n\n","479.css":".sidebar { color: #047857; }\n\n","642.css":".footer { color: #64748b; }\n\n"}},{"scenario":"layout-loose","mode":"on","bytes":88,"assets":{"312.css":58,"479.css":30},"pages":{"a":{"files":["312.css","479.css"],"classes":["header","sidebar","footer"],"colors":["rgb(30, 64, 175)","rgb(4, 120, 87)","rgb(100, 116, 139)"]},"b":{"files":["312.css"],"classes":["header","footer"],"colors":["rgb(30, 64, 175)","rgb(100, 116, 139)"]}},"css":{"312.css":".header { color: #1e40af; }\n\n.footer { color: #64748b; }\n\n","479.css":".sidebar { color: #047857; }\n\n"}}];
 const make = (tag, cls = "", text = "") => {
   const element = document.createElement(tag);
   element.className = cls;
@@ -922,7 +957,7 @@ options("mode", mode, (value) => {
   mode = value;
   update();
 });
-options("mixed", "loose", (order) =>
+options("mixed", "strict", (order) =>
   draw(
     "mixed",
     order === "loose" ? "mixed-loose" : "mixed",

@@ -179,48 +179,80 @@ B 匹配的规则   base        → signup → disabled
 
 <!-- scope-demo -->
 
-## 5. 严格模式（strict）检查什么？
+## 5. 为什么有了 strict，还需要 loose？
 
-### 只改了特卖页，为什么报名页的按钮变紫了？
+一个文档站的[文章页](../examples/layout/a.js)按页面布局导入三个组件。
 
-假设团队逐页迁移到 CSS Modules。第一批只改了[特卖页 A](../examples/03-mixed/a.js) 的配色。[报名页 B](../examples/03-mixed/b.js) 仍用全局的 `signup.css`，两页共用按钮的基础样式和禁用态。
-
-```text
-A    base.css → sale.module.css → disabled.css
-B    base.css → signup.css      → disabled.css
+```jsx
+import Header from "./Header"
+import Sidebar from "./Sidebar"
+import Footer from "./Footer"
 ```
 
-打开项目 03 的报名页，对比[默认模式](http://127.0.0.1:8088/mixed-loose/?page=b)和[严格模式](http://127.0.0.1:8088/mixed/?page=b)。两次都启用了插件，只改了 `strict`。
+每个组件各自导入一份全局 CSS，分别给自己的元素设置文字颜色。
+
+```css
+/* header.css  */ .header  { color: #1e40af; }
+/* sidebar.css */ .sidebar { color: #047857; }
+/* footer.css  */ .footer  { color: #64748b; }
+```
+
+[关于页](../examples/layout/b.js)也用到了页头和页脚，但没有侧边栏。两页各对应一个异步 chunk，里面的 CSS 顺序如下。
+
+```text
+文章页    Header → Sidebar → Footer
+关于页    Header → Footer
+```
+
+### strict 为什么要把页头和页脚拆开？
+
+如果只有文章页，三个组件的样式可以按原顺序合在一起。加上关于页后，`Header` 在两页有了不同的下一项。
+
+- **接上 `Sidebar`**，关于页会多加载一份全局样式。两种模式都拒绝。
+- **接上 `Footer`**，关于页正好是这个顺序，但文章页会跳过 `Sidebar`。`strict` 要求在两条序列中都能紧接着往下走，因此拒绝。
+
+结果是三个组件各占一份 CSS。可这里的导入顺序只是组件在页面上的排列顺序，`.sidebar` 和 `.footer` 匹配不同的元素。**即使把页脚样式放到侧边栏样式前面，页面也不会变。**
+
+### loose 怎样省下一次请求？
+
+默认模式 `loose` 从导入顺序推断依赖。**只有在每个包含 `Footer` 的原始 chunk 里，`Sidebar` 都出现在它之前，插件才会推断 `Footer` 依赖 `Sidebar`。**
+
+关于页有 `Footer`，却没有 `Sidebar`。于是 `loose` 假设文章页的这两份样式也可以调换顺序，让 `Footer` 提前和 `Header` 合并。
+
+| Rspack 2.3.7 实测 | 文章页 | 关于页 |
+| --- | --- | --- |
+| `strict: true` | [Header] → [Sidebar] → [Footer] | [Header] → [Footer] |
+| `strict: false`（默认） | [Header · Footer] → [Sidebar] | [Header · Footer] |
+
+打开文章页的 [strict](http://127.0.0.1:8088/layout/?page=a) 和 [loose](http://127.0.0.1:8088/layout-loose/?page=a) 版本，对照页底的 CSS 链接。文章页和关于页各少发一次请求，组件颜色都没变。
+
+**这个推断有个盲点。** 页脚能单独使用，并不能证明它和侧边栏同时出现时，样式顺序就无关紧要。
+
+### 同样的推断，为什么会让报名按钮变紫？
+
+[项目 03](../examples/03-mixed) 只把特卖页的配色迁移到 CSS Modules，报名页仍用全局的 `signup.css`。两种模式都能先合并 `base` 和局部配色 `sale`。竖线左侧是已经合并的部分。
+
+```text
+特卖页 A    base → sale ┃ disabled
+报名页 B    base        ┃ signup → disabled
+```
+
+这次 `loose` 看到 A 使用了 `disabled`，却没有 `signup`，于是允许 `disabled` 提前。和文档站不同，报名页的「名额已满」**同时匹配** `signup.css` 里的 `.action` 和 `disabled.css` 里的 `.disabled`。禁用灰一旦提前，就会被报名紫覆盖。
 
 | 报名页 B | CSS 引用顺序 | 「名额已满」 |
 | --- | --- | --- |
-| 默认模式 | [基础 · 局部特卖 · 禁用] → [报名] | 紫 ✗ |
-| 严格模式 | [基础 · 局部特卖] → [报名] → [禁用] | 灰 ✓ |
-
-特卖绿的局部类名匹配不到报名按钮。让按钮变紫的是报名页自己的 `.action`，它排到了 `.disabled` 后面。
+| [严格模式](http://127.0.0.1:8088/mixed/?page=b) | [基础 · 局部特卖] → [报名] → [禁用] | 灰 ✓ |
+| [默认模式](http://127.0.0.1:8088/mixed-loose/?page=b) | [基础 · 局部特卖 · 禁用] → [报名] | 紫 ✗ |
 
 <!-- mixed-demo -->
 
-### 两种模式在哪一步做出了不同选择？
-
-两种模式都先把 `base` 和 `sale` 合在一起。沿 A 往后看，下一项是 `disabled`。能把它也放进这份共享文件吗？
-
-**默认模式（loose）从相对顺序推断依赖。** 它会看每一处用到 `disabled` 的地方，前面是否都有 `signup`。B 有，A 没有。于是插件没把 `signup → disabled` 当作必须遵守的约束，允许禁用灰并入[第一份文件](../results/css/mixed-loose/on/295.css)。
-
-**严格模式（strict）检查每条相关序列的下一项。** 竖线左侧是已经合并的部分。
-
-```text
-A    base → sale ┃ disabled
-B    base        ┃ signup → disabled
-```
-
-在 A 里可以直接接上 `disabled`，在 B 里却会跳过 `signup`。**只要会跳过中间的规则，strict 就拒绝这次合并。** 于是[禁用灰](../results/css/mixed/on/981.css)单独输出，两页都能把它放在最后。
+当页面依赖这样的局部顺序时，可以开启严格模式。
 
 ```js
 new CssChunkingPlugin({ strict: true })
 ```
 
-如果单独打开页面时发现默认模式改变了样式的覆盖顺序，可以尝试开启 `strict`。本例中，B 从 2 份 CSS 变成 3 份，两次都是 241 B，仍然会下载 A 的局部配色。
+`strict` 不允许跳过 B 的 `signup`，所以[禁用灰](../results/css/mixed/on/981.css)单独输出。B 多请求一份 CSS，两种模式下都是 241 B。
 
 ### 相反的顺序无法写进同一份共享文件
 
@@ -260,6 +292,6 @@ B    signup.module.css → sale.module.css      紫 → 绿
 
 ### 实验与源码
 
-两个开发服务器运行时，执行 `npm run check:dev` 核对各页的样式表内容、顺序和按钮颜色。执行 `npm run reproduce` 可重建 4 个项目的 9 组生产产物，并用 Chrome 验证 18 个独立页面。项目 03 额外构建了一组默认模式的产物。
+两个开发服务器运行时，执行 `npm run check:dev` 核对各页的样式表内容、顺序和元素颜色。执行 `npm run reproduce` 可重建 11 组生产产物，并用 Chrome 验证 22 个独立页面。项目 03 和文档站都包含 `strict` 与 `loose` 的对照。
 
 完整源码在 `examples/`，CSS 产物在 `results/css/`，逐页实测记录在 `results/rspack-results.json`。JS 模块调用和合并两页配色是用于解释原理的假设场景，未计入 Rspack 构建结果。

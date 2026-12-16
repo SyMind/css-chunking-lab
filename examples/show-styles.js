@@ -3,6 +3,9 @@ export function showStyles(page) {
   const heading = document.querySelector("h1");
   heading.textContent += page === "b" ? " · Page B" : " · Page A";
   document.title = heading.textContent;
+  for (const link of document.querySelectorAll("a[data-mode]")) {
+    link.search = location.search;
+  }
 
   const list = document.querySelector("footer ol");
   for (const link of document.querySelectorAll('link[rel="stylesheet"]')) {

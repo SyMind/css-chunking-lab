@@ -15,16 +15,18 @@ async function openPage(browser, url) {
     const response = await page.goto(url);
     const html = await response.text();
     assert.doesNotMatch(html, /<link[^>]*rel=["']stylesheet["']/i);
-    await page.waitForSelector("main button");
+    await page.waitForSelector("main > *");
     const data = await page.evaluate(() => {
-      const buttons = [...document.querySelectorAll("main button")];
+      const elements = [...document.querySelectorAll("main > *")];
       return {
         files: Array.from(document.styleSheets, (sheet) =>
           sheet.href.split("/").pop(),
         ),
-        classes: buttons.map((button) => button.className),
-        colors: buttons.map(
-          (button) => getComputedStyle(button).backgroundColor,
+        classes: elements.map((el) => el.className),
+        colors: elements.map((el) =>
+          el.matches("button")
+            ? getComputedStyle(el).backgroundColor
+            : getComputedStyle(el).color,
         ),
       };
     });

@@ -149,7 +149,7 @@ options("mode", mode, (value) => {
   mode = value;
   update();
 });
-options("mixed", "loose", (order) =>
+options("mixed", "strict", (order) =>
   draw(
     "mixed",
     order === "loose" ? "mixed-loose" : "mixed",

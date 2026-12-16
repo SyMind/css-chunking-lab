@@ -28,7 +28,7 @@ CSS_CHUNKING=1 pnpm dev --port 8088
 
 两条命令都执行 `rspack dev`。端口只用于并排演示。也可以停止第一个进程，改用 `CSS_CHUNKING=1 pnpm dev`，刷新原来的地址。省略变量时默认关闭，修改变量后要重新启动。
 
-## 四个例子
+## 四个按钮示例
 
 先看项目 01。两页都用全局的 `.action`，插件把两份配色分开，让每页只加载自己的配色。再保持插件开启，切到项目 02。只把配色改成 CSS Modules，两个按钮就有了不同的配色类名，两页可以共用一份 CSS。
 
@@ -43,7 +43,7 @@ CSS_CHUNKING=1 pnpm dev --port 8088
 
 ## 看路由
 
-四个项目都只有一个 `index.html` 和一个 JS 入口。打开 [index.js](examples/01-global/index.js)，路由选择只有两行。
+每个项目都只有一个 `index.html` 和一个 JS 入口。打开 [index.js](examples/01-global/index.js)，路由选择只有两行。
 
 ```js
 const page = new URLSearchParams(location.search).get("page")
@@ -74,16 +74,16 @@ plugins: process.env.CSS_CHUNKING === "1" ? [new CssChunkingPlugin()] : [],
 
 ## 只比较默认模式和严格模式
 
-在仓库根目录运行 `CSS_CHUNKING=1 pnpm dev --port 8088`，项目 03 会用同一份源码构建两次。直接打开报名页，看看「名额已满」的颜色。
+在仓库根目录运行 `CSS_CHUNKING=1 pnpm dev --port 8088`。以下两组都使用同一份源码，只切换 `strict`。
 
-- [默认模式](http://127.0.0.1:8088/mixed-loose/?page=b) 的禁用灰被合进第一份 CSS，按钮变紫。
-- [严格模式](http://127.0.0.1:8088/mixed/?page=b) 的禁用灰单独输出，排在报名紫之后，按钮保持灰色。
+1. [文档站](examples/layout)的文章页依次导入 Header、Sidebar、Footer，关于页没有 Sidebar。对比文章页的 [strict](http://127.0.0.1:8088/layout/?page=a) 和 [loose](http://127.0.0.1:8088/layout-loose/?page=a)。页头和页脚合并，CSS 请求从 3 次降到 2 次，组件颜色不变。
+2. [项目 03](examples/03-mixed) 的报名页也少了一次请求。但从 [strict](http://127.0.0.1:8088/mixed/?page=b) 切到 [loose](http://127.0.0.1:8088/mixed-loose/?page=b) 后，禁用灰提前到报名紫之前，「名额已满」变紫。
 
 ## 复核结果
 
 - `pnpm dev` 默认将开发产物写入磁盘。可以直接对比 `out/dev/global/off/` 和 `out/dev/global/on/` 中的 CSS 文件。
 - `CSS_CHUNKING=0 pnpm build` 和 `CSS_CHUNKING=1 pnpm build` 分别生成 `out/<项目>/off` 和 `out/<项目>/on`。
-- 两个根目录服务都运行时，用 `npm run check:dev` 核对两个端口上的 18 个页面。
+- 两个根目录服务都运行时，用 `npm run check:dev` 核对两个端口上的 22 个页面。
 - `npm run reproduce` 重新构建两组生产产物，在 Chrome 中测量样式并生成[交互文档](docs/index.html)。可以对照 [CSS 原文](results/css) 和 [Chrome 记录](results/rspack-results.json)。
 
 [阅读《为什么 CSS 需要单独的分包算法？》](docs/part-01.md)

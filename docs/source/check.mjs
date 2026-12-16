@@ -86,11 +86,11 @@ try {
         await checkPair("scope", scenario, mode);
       }
     }
-    await checkPair("mixed", "mixed-loose", "on");
-    await p.click('[data-mixed="strict"]');
     await checkPair("mixed", "mixed", "on");
     await p.click('[data-mixed="loose"]');
     await checkPair("mixed", "mixed-loose", "on");
+    await p.click('[data-mixed="strict"]');
+    await checkPair("mixed", "mixed", "on");
     await p.locator("#scope summary").first().click();
     assert.equal(
       await p.evaluate(() => document.documentElement.scrollWidth),

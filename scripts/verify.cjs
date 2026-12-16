@@ -4,6 +4,9 @@ const { runs } = require("../results/rspack-results.json");
 
 // Each string describes the rules in one CSS file. Each pair describes A and B.
 const rules = {
+  header: ["header", "#1e40af"],
+  sidebar: ["sidebar", "#047857"],
+  footer: ["footer", "#64748b"],
   base: ["base", "#1e40af"],
   sale: ["action", "#047857"],
   signup: ["action", "#7c3aed"],
@@ -45,6 +48,11 @@ const expected = {
     ["base localSale disabled"],
     ["base localSale disabled", "signup"],
   ],
+  "layout/on": [
+    ["header", "sidebar", "footer"],
+    ["header", "footer"],
+  ],
+  "layout-loose/on": [["header footer", "sidebar"], ["header footer"]],
 };
 const gray = "rgb(100, 116, 139)",
   green = "rgb(4, 120, 87)",
@@ -63,7 +71,7 @@ for (const run of runs) {
     assert.equal(Buffer.byteLength(css), bytes);
     total += bytes;
     const matches = css.matchAll(
-      /\.([\w-]+)\s*\{\s*background-color:\s*(#\w+)/g,
+      /\.([\w-]+)\s*\{\s*(?:background-)?color:\s*(#\w+)/g,
     );
     contents[file] = Array.from(matches, ([, cls, color]) => {
       const selector = /^action_[\w-]{5}$/.test(cls) ? "action_*" : cls;
@@ -89,6 +97,18 @@ for (const run of runs) {
       expected[name][i],
       name + "/" + id,
     );
+    if (run.scenario === "layout" || run.scenario === "layout-loose") {
+      const blue = "rgb(30, 64, 175)";
+      assert.deepEqual(
+        page.classes,
+        id === "a" ? ["header", "sidebar", "footer"] : ["header", "footer"],
+      );
+      assert.deepEqual(
+        page.colors,
+        id === "a" ? [blue, green, gray] : [blue, gray],
+      );
+      continue;
+    }
     if (run.scenario === "reversed") {
       const preservesOrder = run.mode === "on";
       assert.deepEqual(page.classes, [
