@@ -152,7 +152,7 @@ import "./disabled.css"
 const button = `<button class="base ${action}">立即购买</button>`
 ```
 
-CSS Modules 默认将类名限定在各自的文件里。下面是这两条规则在[构建产物](../results/css/local/on/382.css)中的样子。
+CSS Modules 默认以文件为单位隔离类名。下面是这两条规则在[构建产物](../results/css/local/on/382.css)中的样子。
 
 ```css
 /* sale.module.css */
