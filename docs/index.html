@@ -486,7 +486,7 @@ h4 {
 }
 </style></head>
 <body id="top"><header><a href="#top"><b>Rspack</b>　/　CssChunkingPlugin 设计</a><a href="http://127.0.0.1:8080/global/?page=a" target="_blank" rel="noopener"><b>打开 rspack dev ↗</b></a></header>
-<main><aside><nav aria-label="目录"><p>本文目录</p><a href="#s1"><span>01</span>禁用按钮为什么变绿</a><a href="#s2"><span>02</span>JS 和 CSS 的顺序</a><a href="#s3"><span>03</span>从导入顺序推导分组</a><a href="#s4"><span>04</span>分包能解决到哪一步</a><a href="#code"><span>↳</span>实验与源码</a></nav></aside>
+<main><aside><nav aria-label="目录"><p>本文目录</p><a href="#s1"><span>01</span>禁用按钮为什么变绿</a><a href="#s2"><span>02</span>JS 和 CSS 的顺序</a><a href="#s3"><span>03</span>哪些 CSS 可以合并</a><a href="#s4"><span>04</span>分包能解决到哪一步</a><a href="#code"><span>↳</span>实验与源码</a></nav></aside>
 <article><div class="intro">CSS CHUNKING　 /　 01</div><h1>为什么 CSS 需要<br>单独的分包算法？</h1>
 <h2 id="s1"><small>01</small>从一个变绿的禁用按钮看分包产物</h2>
 <p>安装依赖后，在仓库根目录开两个终端，各运行一条命令。</p>
@@ -592,155 +592,67 @@ disabled()
 
 
 <p>要让两页在基础蓝和禁用灰之间插入各自的配色，分包时就得把这两段共享样式分开输出。</p>
-<h2 id="s3"><small>03</small>CssChunkingPlugin 怎样从 import 推导分组？</h2>
-<p>直接把 <a href="../examples/01-global/a.js">a.js</a> 和 <a href="../examples/01-global/b.js">b.js</a> 的前三行放在一起。A、B 只替换了中间的配色。</p>
-<pre><code class="language-js">// a.js
-import { base } from &quot;./base.module.css&quot;
-import &quot;./sale.css&quot;
-import { disabled } from &quot;./disabled.module.css&quot;
-
-// b.js
-import { base } from &quot;./base.module.css&quot;
-import &quot;./signup.css&quot;
-import { disabled } from &quot;./disabled.module.css&quot;
+<h2 id="s3"><small>03</small>CssChunkingPlugin 怎么决定哪些 CSS 可以合并？</h2>
+<p><strong>插件沿着导入顺序逐个合并 CSS 模块。</strong> 先看<a href="../examples/01-global/a.js">特卖页 A</a> 和<a href="../examples/01-global/b.js">报名页 B</a> 两个异步 chunk 的模块顺序。</p>
+<pre><code class="language-text">A    base → sale   → disabled
+B    base → signup → disabled
 </code></pre>
-<p>本例直接写出了全部样式依赖。实际项目中，假如按钮组件自己导入了基础样式，还需要沿着组件的依赖往下看。</p>
-<h3>第一步，记录每个模块在哪里出现、排在第几位</h3>
+<ol>
+<li><strong>选起点。</strong> 把每个模块在各序列中的下标相加，从总和最小的未分组模块开始。这里 <code>base</code> 在两页都排第一，下标之和为 <code>0 + 0 = 0</code>。</li>
+<li><strong>找候选。</strong> 看起点后面紧跟着谁。A 提供 <code>sale</code>，B 提供 <code>signup</code>。</li>
+<li><strong>尝试合并。</strong> 检查顺序、样式作用范围和合并后的大小。合并成功，就沿对应序列向后看一位，补充候选。没有可合并的候选时，结束这一组，回到第一步。</li>
+</ol>
+<h3>为什么全局配色拆成 4 份？</h3>
+<p><code>sale</code> 和 <code>signup</code> 都用全局选择器 <code>.action</code> 设置按钮颜色。合并时，插件会检查全局样式是否会被带到原本没有导入它的页面。</p>
 <div class="table"><table>
 <thead>
 <tr>
-<th>输入模块</th>
-<th align="right">A 中的位置</th>
-<th align="right">B 中的位置</th>
-<th>需要保留的关系</th>
+<th><code>base</code> 后面接谁？</th>
+<th>判断</th>
+<th>原因</th>
 </tr>
 </thead>
 <tbody><tr>
-<td>base.module.css</td>
-<td align="right">1</td>
-<td align="right">1</td>
-<td>两页都在配色之前</td>
+<td><code>sale</code></td>
+<td>拒绝</td>
+<td>B 也会加载 A 的全局配色</td>
 </tr>
 <tr>
-<td>sale.css</td>
-<td align="right">2</td>
-<td align="right">—</td>
-<td>只在 A 出现</td>
+<td><code>signup</code></td>
+<td>拒绝</td>
+<td>A 也会加载 B 的全局配色</td>
 </tr>
 <tr>
-<td>signup.css</td>
-<td align="right">—</td>
-<td align="right">2</td>
-<td>只在 B 出现</td>
-</tr>
-<tr>
-<td>disabled.module.css</td>
-<td align="right">3</td>
-<td align="right">3</td>
-<td>两页都在配色之后</td>
+<td><code>disabled</code></td>
+<td>不在候选中</td>
+<td>两页都在它和 <code>base</code> 之间插入了配色</td>
 </tr>
 </tbody></table></div>
-<p>只看「被几条路由使用」，第一行和最后一行完全相同。SplitChunks 可以识别出它们都被 A、B 共享。再看位置，两者之间还有一段每页不同的代码。把它们抽进同一个公共包，就把这个位置封住了。</p>
-<p>在这样的简单项目里，手工为基础和禁用态分别配置缓存组也可以得到正确结果。组件被更多路由复用后，要从每条路由的顺序中找出这些限制，才知道哪些模块适合合并。</p>
-<h3>第二步，给同一个 CSS 输入模块安排一个输出位置</h3>
-<p>如果 A 和 B 总是在两个独立的文档中打开，各自打包一份基础样式也能正确显示。那为什么还要让同一个 CSS 模块只出现在一个 chunk 里？</p>
-<h4>为什么展开优惠券，购买按钮却变蓝了？</h4>
-<p>假设特卖页首屏显示「立即购买」，用户展开优惠券时才通过 <code>import()</code> 加载领券组件。两个组件都导入了 <code>base.module.css</code>，只有购买组件还导入了 <code>sale.module.css</code>。</p>
-<pre><code class="language-html">&lt;button class=&quot;ui_base ui_sale&quot;&gt;立即购买&lt;/button&gt;
-&lt;button class=&quot;ui_base&quot;&gt;领取优惠券&lt;/button&gt;
+<p>于是 <code>base</code> 单独输出。两页共享的 <code>disabled</code> 同样不能和任一页的全局配色合并。最终生成 <strong>4 份 CSS，每页引用 3 份</strong>。</p>
+<pre><code class="language-text">A    [base] → [sale]   → [disabled]
+B    [base] → [signup] → [disabled]
 </code></pre>
-<p>假设分包时把基础样式分别写进了两个文件。</p>
-<pre><code class="language-css">/* buy.css */
-.ui_base { background-color: #1e40af; } /* 基础蓝 */
-.ui_sale { background-color: #047857; } /* 特卖绿 */
-
-/* coupon.css */
-.ui_base { background-color: #1e40af; } /* 同一份基础蓝 */
+<h3>为什么局部配色能合成 1 份？</h3>
+<p><a href="../examples/02-local">项目 02</a> 把 <code>sale</code> 和 <code>signup</code> 改成 CSS Modules。插件允许另一页加载这些局部样式。现在 <code>base</code> 可以接上 <code>sale</code>，候选里就有了 A 的 <code>disabled</code> 和 B 的 <code>signup</code>。四个模块最终合成了<a href="../results/css/local/on/820.css">一份 CSS</a>。</p>
+<pre><code class="language-text">A、B 共用    [base → sale → signup → disabled]
 </code></pre>
-<p>首屏只有 <code>buy.css</code>，绿色排在蓝色之后，「立即购买」是绿色。展开优惠券后，运行时把 <code>coupon.css</code> 的链接插在 <code>buy.css</code> 之后。<strong>购买按钮的类名没变，最后一条匹配它的规则却变成了领券组件带来的基础蓝。</strong></p>
-<p>如果两个组件的加载次序反过来呢？把样式表按文档中的顺序展开，就能看出区别。</p>
-<div class="table"><table>
-<thead>
-<tr>
-<th>样式表顺序</th>
-<th>匹配「立即购买」的规则</th>
-<th>立即购买</th>
-<th>领取优惠券</th>
-</tr>
-</thead>
-<tbody><tr>
-<td><code>buy.css</code> → <code>coupon.css</code></td>
-<td>蓝 → 绿 → 蓝</td>
-<td>蓝 ✗</td>
-<td>蓝 ✓</td>
-</tr>
-<tr>
-<td><code>coupon.css</code> → <code>buy.css</code></td>
-<td>蓝 → 蓝 → 绿</td>
-<td>绿 ✓</td>
-<td>蓝 ✓</td>
-</tr>
-</tbody></table></div>
-<p>两个组件引用同一个 <code>base.module.css</code>，拿到的局部类名都是 <code>ui_base</code>。即使 JS 运行时从模块缓存里复用了这个类名，浏览器仍会让两份样式表里的 <code>.ui_base</code> 都参与层叠。</p>
-<h4>让两个组件引用同一份基础样式</h4>
-<p>一种分法是把基础蓝单独放进 <code>base.css</code>，让 <code>buy.css</code> 只保留特卖绿。购买组件先加载 <code>base.css</code>，再加载 <code>buy.css</code>。展开优惠券时，同一个 Rspack 运行时可以复用已加载的 <code>base.css</code>，绿色后面就不会再追加一份蓝色。</p>
-<p><strong>重复的规则不一定会改变颜色，关键在于它再次出现的位置。</strong> 如果允许复制模块，分包器就得考虑哪些组件会一起出现，以及每种加载顺序下的覆盖关系。CssChunkingPlugin 采用了更保守的约束，让参与分组的每个 CSS 输入模块只归属一个 CSS chunk。这个约束也适用于普通 CSS 文件。两个不同模块碰巧写了相同的声明，仍然按两个模块处理。</p>
-<p>回到开头的 A、B 两条路由。插件按模块标识记录分组结果。处理完 <code>base.module.css</code> 后，就把它从待分组的集合中移除。两条路由都引用分配给它的那一份文件。禁用态同理。</p>
-<pre><code class="language-text">输入     A  base → sale   → disabled
-         B  base → signup → disabled
-
-分组     ① base    ② sale    ③ signup    ④ disabled
-
-引用     A  ① → ② → ④
-         B  ① → ③ → ④
+<p>两种配色中，<a href="http://127.0.0.1:8088/local/?page=a">特卖页</a>的按钮只匹配 <code>.ui_sale</code>，<a href="http://127.0.0.1:8088/local/?page=b">报名页</a>的按钮只匹配 <code>.ui_signup</code>。两页各自生效的规则顺序都和源码一致。</p>
+<p>代价是额外下载。项目 02 开启插件后，A 从 2 份 CSS 减到 1 份，体积从 202 B 增至 245 B。多出的 43 B 就是 B 的配色。</p>
+<h3>为什么同一个模块只分配一次？</h3>
+<p>假设购买组件和优惠券组件都导入了 <code>base.module.css</code>。如果各自打包一份，展开优惠券就可能改变购买按钮的颜色。</p>
+<pre><code class="language-text">展开前    [基础蓝 → 特卖绿]              购买按钮是绿色
+展开后    [基础蓝 → 特卖绿] → [基础蓝]   购买按钮变蓝
 </code></pre>
-<p>现在每个模块都只输出了一次。只要满足这个条件，任意两个模块都能合并吗？</p>
-<h3>第三步，检查合并会把哪些规则带给谁</h3>
-<p>假如把特卖和报名两份配色合并成一个文件，文件里会出现以下两条规则。</p>
-<pre><code class="language-css">/* 假设把两页的配色放在同一文件 */
-.action { background-color: #047857; } /* A */
-.action { background-color: #7c3aed; } /* B */
-</code></pre>
-<p>A 没有导入报名页的 CSS，却随公共文件拿到了第二条 <code>.action</code>。两条都能命中购买按钮，所以按钮变紫。把顺序调过来又会让 B 变绿。对这两个全局文件，插件需要保留各自的使用范围。</p>
-<p>再看项目 02，把两页的配色改成 CSS Modules。</p>
-<pre><code class="language-js">// examples/02-local/a.js
-import { base } from &quot;./base.module.css&quot;
-import { sale } from &quot;./sale.module.css&quot;
-import { disabled } from &quot;./disabled.module.css&quot;
-
-document.querySelector(&quot;main&quot;).innerHTML = `
-  &lt;button class=&quot;${base} ${sale}&quot;&gt;立即购买&lt;/button&gt;
-  &lt;button class=&quot;${base} ${sale} ${disabled}&quot; disabled&gt;已售罄&lt;/button&gt;
-`
-</code></pre>
-<p><a href="http://127.0.0.1:8088/local/?page=a">开启插件的 A</a> 和 <a href="http://127.0.0.1:8088/local/?page=b">B</a> 现在共用一份 <code>820.css</code>。A 的按钮有 <code>ui_sale</code>，没有 <code>ui_signup</code>。它下载了报名紫，紫色却匹配不到它。禁用灰仍然在两种配色之后。</p>
-<div class="table"><table>
-<thead>
-<tr>
-<th>页面配色</th>
-<th>插件生成的 CSS</th>
-<th>直达 A</th>
-<th>代价</th>
-</tr>
-</thead>
-<tbody><tr>
-<td>两页都用全局类名</td>
-<td>4 份</td>
-<td>3 份，201 B</td>
-<td>独立配色需要单独引用</td>
-</tr>
-<tr>
-<td>两页各用局部类名</td>
-<td>1 份</td>
-<td>1 份，245 B</td>
-<td>A 还加载了 B 的局部规则</td>
-</tr>
-</tbody></table></div>
-<p>同样是局部配色，项目 02 关闭插件时 A 为 202 B。开启后多出的 43 B 正是 B 的局部配色。这是本例减少文件数的代价。</p>
-<p>上面三步是理解结果的方法。实现中，插件先收集原始 chunk 的有序 CSS 模块和位置，再从尚未分配的模块中挑选合并候选，检查顺序、全局样式的使用范围和大小限制，最后把原 chunk 对模块的引用换成对新 CSS chunk 的引用。考虑把禁用态接到基础样式后面。对需要在它们中间插入报名紫的路由，原来的第 1 位和第 3 位并不相邻。<code>strict</code> 会检查候选模块在相关序列里的位置，拒绝这种跳过中间规则的拼接。默认模式（loose）根据模块的相对顺序推断依赖，合并时检查推断出的依赖，可能漏掉某条路由的顺序要求。下一组例子就会遇到这种情况。</p>
+<p>两个组件拿到的是同一个局部类名 <code>ui_base</code>。JS 可以缓存模块的导出值，浏览器仍会让第二份 <code>.ui_base</code> 参与层叠。</p>
+<p>插件把已分组的模块从待选集合中移除。其他组件需要它时，直接引用同一份 CSS 文件。</p>
 <h2 id="s4"><small>04</small>哪些问题还会发生，为什么？</h2>
 <h3>混合样式需要更严格的顺序检查</h3>
-<p>项目 03 只把 A 改为局部配色，B 继续使用全局 <code>.action</code>。B 的源码没有变。直接比较 <a href="http://127.0.0.1:8080/mixed/?page=b">关闭插件的 B</a> 和 <a href="http://127.0.0.1:8088/mixed/?page=b">开启插件的 B</a>，观察「名额已满」。</p>
+<p>项目 03 只把 A 改为局部配色，B 继续使用全局 <code>.action</code>。现在 <code>base</code> 可以接上 A 的 <code>sale</code>，于是 <code>disabled</code> 也进入了候选。它能接着合并吗？</p>
+<ul>
+<li><strong>默认模式（loose）</strong> 从相对顺序推断模块依赖。B 的 <code>signup</code> 在 A 中没有出现，插件没能推断出 <code>disabled</code> 必须排在 <code>signup</code> 之后。</li>
+<li><strong>严格模式（strict）</strong> 逐条检查位置。A 里 <code>sale</code> 后面就是 <code>disabled</code>，但 B 只走到了 <code>base</code>，中间还隔着 <code>signup</code>。因此插件拒绝这次合并。</li>
+</ul>
+<p>看 Rspack 2.3.7 中「名额已满」的实际颜色。</p>
 <div class="table"><table>
 <thead>
 <tr>
@@ -750,18 +662,22 @@ document.querySelector(&quot;main&quot;).innerHTML = `
 </tr>
 </thead>
 <tbody><tr>
-<td>关闭插件</td>
+<td><a href="http://127.0.0.1:8080/mixed/?page=b">关闭插件</a></td>
 <td>[基础 · 禁用] → [报名]</td>
 <td>紫 ✗</td>
 </tr>
 <tr>
-<td>开启插件，strict</td>
+<td>默认模式</td>
+<td>[基础 · 局部特卖 · 禁用] → [报名]</td>
+<td>紫 ✗</td>
+</tr>
+<tr>
+<td><a href="http://127.0.0.1:8088/mixed/?page=b">严格模式</a></td>
 <td>[基础 · 局部特卖] → [报名] → [禁用]</td>
 <td>灰 ✓</td>
 </tr>
 </tbody></table></div>
-<p>这里的开关启用 <code>new CssChunkingPlugin({ strict: true })</code>。为什么要显式写上 <code>strict</code>？在 Rspack 2.3.7 上，去掉这个选项后，默认模式仍可能把禁用灰和基础样式放在第一份文件里。即使 A 的局部配色匹配不到 B，最后加载的报名紫也会覆盖禁用灰。</p>
-<p>严格保序让报名紫回到了禁用灰之前。B 仍然会下载 A 的局部配色。保住顺序和避免额外下载是两个不同目标。</p>
+<p>项目 03 设置了 <code>strict: true</code>。去掉这个选项即可复现默认模式的结果。</p>
 <section class="lab" id="scope" aria-label="比较全局和局部配色">
   <div class="kicker">实验 03　/　只换配色的作用域</div>
   <p>观察 B 的「名额已满」。开启插件，看看哪条规则移到了最后。</p>

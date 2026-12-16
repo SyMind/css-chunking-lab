@@ -5,7 +5,7 @@ const md = read("../part-01.md");
 const nav = [
   "禁用按钮为什么变绿",
   "JS 和 CSS 的顺序",
-  "从导入顺序推导分组",
+  "哪些 CSS 可以合并",
   "分包能解决到哪一步",
 ];
 let idx = 0;
