@@ -1,0 +1,15 @@
+<section class="lab" id="nav-demo" aria-label="回放不同导航路径的样式表">
+<div class="kicker">实验 02　/　同一页面，两条访问路径</div>
+<p>先对比「直达 B」与「A → B」的贵宾价，再看返回 A 后的普通价。</p>
+<div class="controls" role="group" aria-label="选择访问路径">
+<button data-seq="a">直达 A</button><button data-seq="b">直达 B</button>
+<button data-seq="ab">A → B</button><button data-seq="aba">A → B → A</button>
+<button data-seq="ba">B → A</button><button data-seq="bab">B → A → B</button>
+</div>
+<div aria-live="polite">
+<div class="history" id="current"></div>
+<div class="twins"><div class="panel" id="off"></div><div class="panel" id="strict"></div></div>
+<p class="detail" id="nav-tip"></p>
+</div>
+<small>回放 Next.js 生产构建实测的文件顺序。每个方框代表一份 CSS，价格颜色由当前浏览器重新计算。</small>
+</section>

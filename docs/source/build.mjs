@@ -1,0 +1,46 @@
+import { marked } from "marked";
+import fs from "node:fs";
+const read = (f) => fs.readFileSync(new URL(f, import.meta.url), "utf8");
+const md = read("../part-01.md");
+const nav = [
+  "App Router 的两个页面",
+  "去重解决了什么",
+  "抽公共包的限制",
+  "导航后为什么排错",
+  "怎样验收分包结果",
+];
+let idx = 0;
+const body = marked
+  .parse(md)
+  .replace(/<h1>.*?<\/h1>\s*<p><strong>.*?<\/strong><\/p>/, "")
+  .replace(
+    /<h2>\d+\. (.*?)<\/h2>/g,
+    (_, label) =>
+      '<h2 id="s' + ++idx + '"><small>0' + idx + "</small>" + label + "</h2>",
+  )
+  .replaceAll("<table>", '<div class="table"><table>')
+  .replaceAll("</table>", "</table></div>")
+  .replace("<!-- split-demo -->", () => read("split.html"))
+  .replace("<!-- navigation-demo -->", () => read("demo.html"))
+  .replace("<h3>实验与源码</h3>", '<h3 id="code">实验与源码</h3>');
+if (idx !== 5) throw Error("unexpected heading count");
+const toc = nav
+  .map(
+    (label, i) =>
+      '<a href="#s' +
+      (i + 1) +
+      '"><span>0' +
+      (i + 1) +
+      "</span>" +
+      label +
+      "</a>",
+  )
+  .join("");
+const out = `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>为什么 CSS 需要单独的分包算法？ · CssChunkingPlugin 设计 01</title><style>${read("page.css")}</style></head>
+<body id="top"><header><a href="#top"><b>Rspack</b>　/　CssChunkingPlugin 设计</a><span>第一篇　·　问题与约束</span></header>
+<main><aside><nav aria-label="目录"><p>本文目录</p>${toc}<a href="#code"><span>↳</span>实验与源码</a></nav></aside>
+<article><div class="intro">CSS CHUNKING　 /　 01</div><h1>为什么 CSS 需要<br>单独的分包算法？</h1>${body}<footer><a href="#top">↑　回到开头</a></footer></article></main>
+<script>const observed = ${JSON.stringify(JSON.parse(read("../../results/next-results.json")).runs)};
+${read("demo.js")}</script></body></html>`;
+fs.writeFileSync(new URL("../index.html", import.meta.url), out);
