@@ -523,8 +523,6 @@ CSS_CHUNKING=1 pnpm dev --port 8088   # 终端 2
 + CssChunkingPlugin  [基础蓝] → [特卖绿] → [禁用灰]
 </code></pre>
 <p>这个例子里，SplitChunks 把基础蓝和禁用灰抽进了<a href="../results/css/global/off/701.css">同一个公共文件</a>。<a href="../results/css/global/off/267.css">特卖绿</a>排在它们之后，覆盖了禁用灰。</p>
-<p>CssChunkingPlugin 把两段共享样式分开，让每页的配色都能插在中间。特卖页多请求一个文件，CSS 总量仍是 <strong>201 B</strong>。</p>
-<p>如果换成 JavaScript，两个共享模块放在同一个文件里，页面代码却能在它们之间执行。为什么？</p>
 <h2 id="s2"><small>02</small>JS 有模块工厂和缓存，CSS 的顺序由谁控制？</h2>
 <p>先把三段样式换成三个会打印日志的 JS 模块。A 希望看到 <code>base → sale → disabled</code>。假设 SplitChunks 把 <code>base</code> 和 <code>disabled</code> 放进 <code>common.js</code>，把 <code>sale</code> 留在 <code>a.js</code>。</p>
 <h3>模块工厂把加载和执行分开</h3>

@@ -37,10 +37,6 @@ SplitChunks          [基础蓝 · 禁用灰] → [特卖绿]
 
 这个例子里，SplitChunks 把基础蓝和禁用灰抽进了[同一个公共文件](../results/css/global/off/701.css)。[特卖绿](../results/css/global/off/267.css)排在它们之后，覆盖了禁用灰。
 
-CssChunkingPlugin 把两段共享样式分开，让每页的配色都能插在中间。特卖页多请求一个文件，CSS 总量仍是 **201 B**。
-
-如果换成 JavaScript，两个共享模块放在同一个文件里，页面代码却能在它们之间执行。为什么？
-
 ## 2. JS 有模块工厂和缓存，CSS 的顺序由谁控制？
 
 先把三段样式换成三个会打印日志的 JS 模块。A 希望看到 `base → sale → disabled`。假设 SplitChunks 把 `base` 和 `disabled` 放进 `common.js`，把 `sale` 留在 `a.js`。
