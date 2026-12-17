@@ -36,7 +36,7 @@ function project(env, { context, name, port, entry, optimization, plugins }) {
       devMiddleware: { writeToDisk: true },
       hot: false,
       client: { overlay: { errors: true, warnings: false } },
-      historyApiFallback: { index: "/" + name + "/index.html" },
+      historyApiFallback: { index: "/" + name + "/index.html" }
     },
   };
 }

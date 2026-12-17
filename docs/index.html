@@ -716,15 +716,45 @@ B    signup.module.css → sale.module.css      紫 → 绿
 <p>项目 02 的按钮只匹配其中一种配色，这里两条都匹配。一个共享文件只能选一种内部顺序。无论选哪种，都有一条路由的颜色会错。</p>
 <p>打开 <a href="http://127.0.0.1:8080/reversed/?page=b">关闭插件的 B</a>。终端报告 <code>Conflicting order</code>，生成的共享文件把紫色排在最后，B 的按钮也变成了紫色。</p>
 <p>项目 04 同样启用了 <code>strict</code>。对比开启后的 <a href="http://127.0.0.1:8088/reversed/?page=a">A</a> 和 <a href="http://127.0.0.1:8088/reversed/?page=b">B</a>。它们分别引用 <code>480.css → 45.css</code> 和 <code>45.css → 480.css</code>。同一对文件，两种引用顺序。这里想同时保留两种顺序，就得放弃合成一份。</p>
-<h2 id="s6"><small>06</small>保留导入顺序后，还有哪些问题？</h2>
-<h3>分包器无法替应用决定级联意图</h3>
-<p>即使每条路由的导入顺序都被完整保留，如果源码本来就让页面配色排在禁用态之后，灰色依然会输。选择器优先级、<code>!important</code>、层叠层或全局选择器也可能改变结果。组件库需要在样式里明确哪些状态优先。分包器无法从文件名推断产品希望哪个按钮变灰。</p>
-<h3>独立页面正确，同一文档内切换仍可能出错</h3>
-<p>前面的 A、B 使用同一个 HTML 模板，点击路由链接会加载一份新文档。假如改成在原文档中再次调用 <code>import()</code>，A 已经加载了「基础 → 特卖 → 禁用」，进入 B 时运行时复用了基础和禁用，只追加报名样式，文档里的顺序就可能变成下面这样。</p>
-<pre><code class="language-text">直达 B             基础 → 报名 → 禁用
-从 A 追加 B 的样式  基础 → 特卖 → 禁用 → 报名
+<h2 id="s6"><small>06</small>开启 CssChunkingPlugin 后，样式为什么还会出错？</h2>
+<p>为了减少请求，插件会根据文件名和导入顺序，推测哪些样式可以跨页共享、哪些样式可以调换顺序。这两种判断都可能出错。</p>
+<h3>只改了报名页，为什么特卖页的按钮也没了圆角？</h3>
+<p>CSS Modules 默认以文件为单位隔离类名。CssChunkingPlugin 因此假设，<strong>只要页面没用到某个模块的局部类名，多加载这个模块的样式也不会影响页面。</strong> 所以在项目 02 里，插件允许特卖页和报名页共用一份 CSS。</p>
+<p>试着在报名页的 <a href="../examples/02-local/signup.module.css"><code>signup.module.css</code></a> 里加一条规则。</p>
+<pre><code class="language-css">:global(.base) { border-radius: 0; }
 </code></pre>
-<p>即便 B 的样式表清单正确，已经挂载的禁用态也没有自动移到最后。动态导入还可能意味着在 A 上方打开一个弹窗，A 的界面仍在使用。构建器仅凭一次 <code>import()</code> 无法知道哪些旧样式应该卸载、保留或重排。这里是运行时推演，本例只测试了每条路由在新文档中的加载结果。</p>
+<p>直接写 <code>.base</code>，编译器会为它生成局部类名。<strong><code>:global(.base)</code> 则明确指定 <code>.base</code> 是全局类名</strong>，编译后仍是 <code>.base</code>。两页的按钮都有这个类，所以特卖页的 <code>6px</code> 圆角也消失了。</p>
+<p><code>strict</code> 约束的是导入顺序，无法阻止这条全局规则匹配其他页面的按钮。</p>
+<h3>两页的导入顺序相反，就说明顺序不重要吗？</h3>
+<p>项目 04 里，A 先导入特卖绿，B 先导入报名紫。因为两份样式在不同页面里的先后顺序不一致，<code>loose</code> 推断它们互不依赖，允许把它们合并。</p>
+<p>但按钮同时匹配两条规则，排在后面的颜色生效。<strong>两页恰好需要相反的覆盖顺序。</strong></p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>页面</th>
+<th><code>strict</code> 分开输出</th>
+<th><code>loose</code> 合成一份</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>A</td>
+<td>绿 → 紫</td>
+<td>绿 → 紫</td>
+</tr>
+<tr>
+<td>B</td>
+<td>紫 → 绿</td>
+<td>绿 → 紫，<strong>按钮变紫</strong></td>
+</tr>
+</tbody></table></div>
+<h3>独立页面正确，同一文档内切换仍可能出错</h3>
+<p>项目 01 每次切页都会加载新文档。假如改成在同一文档里用 <code>import()</code> 切页，报名页 B 上的「名额已满」就可能出现两种颜色。</p>
+<pre><code class="language-text">直达 B       基础 → 报名 → 禁用          灰色
+从 A 切到 B  基础 → 特卖 → 禁用 → 报名   紫色
+</code></pre>
+<p>从 A 切到 B 时，运行时复用了已有的 <code>base.css</code> 和 <code>disabled.css</code>，只在末尾追加了 <code>signup.css</code>。<strong>禁用样式留在原位，报名紫就盖过了禁用灰。</strong></p>
+<p><a href="https://nextjs.org/docs/app/getting-started/css#global-css">Next.js App Router 的全局 CSS 文档</a>也指出了同样的风险。客户端切换路由时，Next.js 目前不会自动移除已加载的样式表。即使离开了 A，A 的全局规则仍可能影响 B。官方建议只把全站通用的样式写进全局 CSS，需要局部作用域时使用 CSS Modules。</p>
+<p>为什么 CssChunkingPlugin 不能帮忙卸载旧样式？同一次 <code>import()</code> 既可能用来切页，也可能只是在 A 上打开弹窗。弹窗背后的 A 仍需要原来的样式。分包器仅凭导入关系无法判断哪些样式可以移除。</p>
 <p>回到最初那个变绿的按钮。排查时，先看页面是否加载了不该出现的规则，再按实际 <code>&lt;link&gt;</code> 顺序找出最后生效的声明。如果只有切页才错，就把直达和切换后的样式表逐项对照。确认颜色正确后，再比较全站重复字节、单页加载量和文件数。</p>
 <hr>
 <h3 id="code">实验与源码</h3>
